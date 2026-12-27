@@ -28,5 +28,5 @@
     "@types/pg": "^8.23.1",
     "typescript": "^7.1.2"
   },
-  "version": "0.1.0-rc.9"
+  "version": "0.1.0-rc.10"
 }

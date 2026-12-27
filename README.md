@@ -49,15 +49,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_TEST_SIGN_IN=1 npm run web
 Open http://localhost:8081 and sign in as `wren`, or as `rowan` for an admin. Any new name lets you try joining with an invite code.
 Set `SITE_PACK=placeholder` in both terminals to see the same app as a different community.
 
-## Try themes
+## Themes
 
-The test build has a theme switcher along the top. The themes are in `packs/norse/themes/`, one file each. While `npm run web` is running, saving a change to one updates the page.
+Members pick a theme, light or dark, and a text size under Settings. The themes are in `packs/norse/themes/`, one file each. While `npm run web` is running, saving a change to one updates the page.
 
 - **Add one:** copy a theme file, give it a new `id` and `label`, and add it to `themes/index.ts`.
+- **Retire one:** take it out of `themes/index.ts`. Anyone using it goes back to the default. With one theme left, the choice disappears from Settings.
 - **Check it:** run `npm test` in the project folder. Colors that are too hard to read fail, and the message says which.
-- **Choose the site's theme:** change the `import` line at the top of `packs/norse/pack.ts`, and `look:` below it.
-
-A real build contains only the chosen theme and no switcher.
+- **Set the default:** change the theme `import` at the top of `packs/norse/pack.ts`, and `look:` below it.
 
 ## Update to a newer version
 

@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { api, type Group, type JoinMode, type Page, type Person } from '../lib/api.ts';
 import { useAction, useList } from '../lib/data.ts';
 import { useMe } from '../lib/session.tsx';
-import { look, useDark } from '../lib/look.ts';
+import { useDark, useLook } from '../lib/look.tsx';
 import { t, words } from '../lib/text.ts';
 import { joinModes } from './groups.tsx';
 import { Button, Confirm, Dropdown, Field, IconButton, Loading, Problem, Row, Rule, Sheet, space, Txt, useColors } from './kit.tsx';
@@ -125,6 +125,7 @@ function Details({ group, reload }: { group: Group; reload: () => Promise<void> 
   const circle = group.kind === 'circle';
   const c = useColors();
   const dark = useDark();
+  const look = useLook();
   const w = kindWords(group.kind);
   const [f, setF] = useState({
     name: group.name, description: group.description, joinMode: group.joinMode, rules: group.rules ?? '', welcome: group.welcome ?? '',

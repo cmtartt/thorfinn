@@ -4,9 +4,8 @@ import { Linking, Platform, Pressable, Share, View } from 'react-native';
 import pack from '@site-pack';
 import { api, type Comment, type Group, type Person, type Post } from '../lib/api.ts';
 import { useAction } from '../lib/data.ts';
-import { look } from '../lib/look.ts';
 import { t, when, words } from '../lib/text.ts';
-import { Button, Confirm, Dropdown, Box, Field, Icon, IconButton, Problem, Row, Sheet, space, Txt, useColors } from './kit.tsx';
+import { Button, Confirm, Dropdown, Box, Field, Icon, IconButton, Problem, Row, Sheet, space, Txt, useColors, useRadius } from './kit.tsx';
 import { Avatar, ReportSheet } from './people.tsx';
 import { useMe } from '../lib/session.tsx';
 
@@ -51,7 +50,7 @@ function OutsideLink({ url }: { url: string }) {
   const web = { href: url, hrefAttrs: { target: 'blank', rel: 'noopener noreferrer nofollow' } } as object;
   return (
     <Pressable role="link" {...(Platform.OS === 'web' ? web : { onPress: () => void Linking.openURL(url) })}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.m, borderWidth: 1, borderColor: c.border, borderRadius: look.cornerRadius }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.m, borderWidth: 1, borderColor: c.border, borderRadius: useRadius() }}>
       <Icon name="link" tone="link" /><Txt tone="link" numberOfLines={1} style={{ flex: 1 }}>{host + (pathname === '/' ? '' : pathname)}</Txt>
     </Pressable>
   );
@@ -134,7 +133,7 @@ export function Composer({ group, onPosted }: { group?: Pick<Group, 'id' | 'name
     if (await run(() => api('POST', '/posts', { body, ...where, ...(url ? { linkUrl: url } : {}) }))) { setBody(''); setLink(null); onPosted(); }
   };
   return (
-    <View style={{ gap: space.m, padding: space.l, backgroundColor: c.surface, borderRadius: look.cornerRadius * 2, borderWidth: 1, borderColor: c.border }}>
+    <View style={{ gap: space.m, padding: space.l, backgroundColor: c.surface, borderRadius: useRadius() * 2, borderWidth: 1, borderColor: c.border }}>
       <Box id={group ? 'compose-group' : 'compose'} aria-label={t('compose_prompt')} placeholder={t('compose_prompt')} multiline value={body} onChangeText={setBody} maxLength={limit} />
       {link !== null ? <Field label={t('compose_link_label')} value={link} onChangeText={setLink} inputMode="url" autoCapitalize="none" maxLength={1990} /> : null}
       {group ? <Txt kind="small" tone="mutedText">{t('audience_group', { name: group.name })}</Txt> : (

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { api, type Group } from '../../lib/api.ts';
 import { useAction, useBack, useLoad } from '../../lib/data.ts';
 import { useSession } from '../../lib/session.tsx';
-import { look, useDark } from '../../lib/look.ts';
+import { useDark, useLook } from '../../lib/look.tsx';
 import { t, words } from '../../lib/text.ts';
 import { Button, Confirm, Empty, Field, IconButton, Loading, Problem, Row, Screen, Segments, Sheet, space, Txt, useColors } from '../../ui/kit.tsx';
 import { kindWords, PostsBy } from '../../ui/lists.tsx';
@@ -20,6 +20,7 @@ export default function GroupScreen() {
   const back = useBack('/');
   const c = useColors();
   const dark = useDark();
+  const look = useLook();
   if (error) return <Screen><Empty title={t('not_found_title')} body={t('not_found')} /></Screen>;
   if (!group) return <Screen><Loading /></Screen>;
   const inside = group.status === 'member';

@@ -20,7 +20,7 @@ export function Avatar({ person, size = 40 }: { person: Person; size?: number })
   return (
     <View aria-hidden style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.navActive, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {url ? <Image source={{ uri: url }} style={{ width: size, height: size }} alt="" />
-        : <Txt kind="strong" tone="onNav" style={{ fontSize: size * 0.42, lineHeight: size * 0.6 }}>{[...person.displayName][0]?.toUpperCase()}</Txt>}
+        : <Txt kind="strong" tone="onNav" maxScale={1} style={{ fontSize: size * 0.42, lineHeight: size * 0.6 }}>{[...person.displayName][0]?.toUpperCase()}</Txt>}
     </View>
   );
 }

@@ -12,7 +12,8 @@ test('every pack is valid', () => {
 });
 
 test('every theme is readable, and themes can be swapped without breaking saved choices', () => {
-  for (const themes of [norseThemes, placeholderThemes]) {
+  for (const [name, themes] of [['norse', norseThemes], ['placeholder', placeholderThemes]] as const) {
+    assert.ok(themes.some((x) => x.id && JSON.stringify(x.look) === JSON.stringify(loadPack(name).look)), 'the default theme must be on the list');
     assert.equal(new Set(themes.map((x) => x.id)).size, themes.length);
     for (const { id, look } of themes) {
       const result = lookSchema.safeParse(look);

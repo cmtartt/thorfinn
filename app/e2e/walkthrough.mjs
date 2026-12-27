@@ -123,8 +123,7 @@ await step('block: they vanish from the feed, and can be unblocked in Settings',
   await wren.getByRole('heading', { name: 'Home' }).waitFor();
   await text(wren, 'Test: hello from Nova').waitFor();
   assert.equal(await text(wren, 'Marlow Test').count(), 0);
-  await wren.getByRole('link', { name: /^You/ }).click();
-  await button(wren, 'Settings').click();
+  await link(wren, 'Settings').click();
   await button(wren, 'Unblock').click();
   await button(wren, 'Unblock').waitFor({ state: 'detached' });
 });
@@ -253,25 +252,31 @@ await step('copy link: opens the post after signing in, but only for people who 
     await text(fresh, sees ? /help carry benches/ : 'Not available').waitFor();
   }
 });
-await step('themes: switching changes the colors, sticks, and keeps you signed in', async () => {
+await step('appearance: theme, mode and text size change at once, stick, and leave the form alone', async () => {
   const p = await enter('wren', { width: 1200, height: 800 });
-  await p.getByRole('heading', { name: 'Home' }).waitFor();
+  await link(p, 'Settings').click();
+  await p.getByLabel('About you').fill('half-written thought');
   const color = () => p.getByRole('navigation').evaluate((n) => getComputedStyle(n).backgroundColor);
-  const seen = new Set([await color()]);
-  const ids = await p.getByRole('combobox', { name: 'Test theme' }).locator('option').evaluateAll((o) => o.map((x) => x.value));
-  assert.ok(ids.length > 1);
-  for (const id of ids.slice(1)) {
-    await Promise.all([p.waitForEvent('load'), p.getByRole('combobox', { name: 'Test theme' }).selectOption(id)]);
-    await p.getByRole('heading', { name: 'Home' }).waitFor();
-    seen.add(await color());
-  }
+  const height = () => text(p, 'Edit profile').evaluate((n) => parseFloat(getComputedStyle(n).fontSize));
+  const theme = p.getByRole('combobox', { name: 'Theme' });
+  const ids = await theme.locator('option').evaluateAll((o) => o.map((x) => x.value));
+  const seen = new Set();
+  for (const id of ids) { await theme.selectOption(id); seen.add(await color()); }
   assert.equal(seen.size, ids.length);
-  await Promise.all([p.waitForEvent('load'), p.getByRole('combobox', { name: 'Light or dark' }).selectOption('dark')]);
-  await p.getByRole('heading', { name: 'Home' }).waitFor();
+  await p.getByRole('combobox', { name: 'Light or dark' }).selectOption('dark');
   assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), 'dark');
+  const before = await height();
+  await p.getByRole('combobox', { name: 'Text size' }).selectOption('largest');
+  assert.equal(await height(), before * 1.5);
+  assert.equal(await p.getByLabel('About you').inputValue(), 'half-written thought');
+  const chosen = await color();
+  await p.reload();
+  await p.getByRole('heading', { name: 'Settings' }).waitFor();
+  assert.deepEqual([await color(), await height()], [chosen, before * 1.5]);
 });
-await step('no sideways scrolling on a small phone, on any screen', async () => {
+for (const size of ['standard', 'largest']) await step(`no sideways scrolling on a small phone, on any screen, with ${size} text`, async () => {
   const p = await enter('wren', { width: 320, height: 640 });
+  await p.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);
   const me = await call('wren', 'GET', '/me');
   const post = (await call('wren', 'GET', '/feed')).items.find((i) => i.post).post;
   const circle = (await call('wren', 'GET', '/groups?kind=circle&mine=1')).items[0];

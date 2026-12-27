@@ -1,18 +1,19 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { createElement, useEffect, useId, useRef, useState, type ComponentRef, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View,
+  ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { explain } from '../lib/api.ts';
-import { look, useDark } from '../lib/look.ts';
+import pack from '@site-pack';
+import { useAppearance, useDark, useLook } from '../lib/look.tsx';
 import { t } from '../lib/text.ts';
 
 // Everything visual comes from the site pack. ----------------------------------
-const u = look.spacingUnit;
+const u = pack.look.spacingUnit; // spacing stays the same whichever theme is chosen
 export const space = { xs: u, s: u * 2, m: u * 3, l: u * 4, xl: u * 6, xxl: u * 10 };
-export const radius = look.cornerRadius;
-export const useColors = () => useDark() ? look.dark : look.light;
+export const useRadius = () => useLook().cornerRadius;
+export const useColors = () => { const look = useLook(); return useDark() ? look.dark : look.light; };
 export const useWide = () => useWindowDimensions().width >= 860;
 const font = (name: string) => name === 'System' ? undefined : name;
 
@@ -22,13 +23,17 @@ const sizes = {
 } satisfies Record<string, TextStyle>;
 export type Tone = 'text' | 'mutedText' | 'primary' | 'onPrimary' | 'danger' | 'onDanger' | 'link' | 'circle' | 'onNav' | 'navMuted' | 'surface';
 
-export function Txt({ kind = 'body', tone = 'text', style, children, ...rest }:
-  { kind?: keyof typeof sizes; tone?: Tone; style?: StyleProp<TextStyle>; children: ReactNode } & Pick<ComponentProps<typeof Text>, 'numberOfLines' | 'selectable' | 'aria-live' | 'id'>) {
+/** All text goes through here, so the member's text size applies everywhere. `maxScale` is for spots that can't grow. */
+export function Txt({ kind = 'body', tone = 'text', style, children, maxScale = 9, ...rest }:
+  { kind?: keyof typeof sizes; tone?: Tone; maxScale?: number; style?: StyleProp<TextStyle>; children: ReactNode } & Pick<ComponentProps<typeof Text>, 'numberOfLines' | 'selectable' | 'aria-live' | 'id'>) {
   const c = useColors();
+  const { look, scale } = useAppearance();
   const heading = kind === 'title' || kind === 'heading';
+  const own = StyleSheet.flatten([sizes[kind], style]) as TextStyle;
+  const k = Math.min(scale, maxScale);
   return (
     <Text {...rest} {...(heading ? { role: 'heading', 'aria-level': kind === 'title' ? 1 : 2 } as object : {})}
-      style={[sizes[kind], { color: c[tone], fontFamily: font(heading ? look.fonts.heading : look.fonts.body), overflowWrap: 'anywhere' } as TextStyle, style]}>
+      style={[{ color: c[tone], fontFamily: font(heading ? look.fonts.heading : look.fonts.body), overflowWrap: 'anywhere' } as TextStyle, own, { fontSize: own.fontSize! * k, lineHeight: own.lineHeight! * k }]}>
       {children}
     </Text>
   );
@@ -45,6 +50,7 @@ export function Button({ label, onPress, kind = 'plain', icon, disabled, busy, p
   label: string; onPress: () => void; kind?: 'primary' | 'plain' | 'danger' | 'quiet'; icon?: IconName; disabled?: boolean; busy?: boolean; pressed?: boolean;
 }) {
   const c = useColors();
+  const radius = useRadius();
   const [bg, tone]: [string, Tone] = kind === 'primary' ? [c.primary, 'onPrimary'] : kind === 'danger' ? [c.danger, 'onDanger'] : ['transparent', kind === 'quiet' ? 'mutedText' : 'text'];
   const off = disabled || busy;
   return (
@@ -76,16 +82,18 @@ export function Field({ label, hint, style, ...input }: { label: string; hint?: 
   );
 }
 /** The frame around anything you type in or choose from: a grey edge, slightly raised, with a strong outline when active. */
-const boxFrame = (c: ReturnType<typeof useColors>, active: boolean): ViewStyle => ({
+const boxFrame = (c: ReturnType<typeof useColors>, active: boolean, radius: number): ViewStyle => ({
   minHeight: 46, borderWidth: 1.5, borderStyle: 'solid', borderColor: active ? c.focus : c.inputBorder, borderRadius: radius, backgroundColor: c.input,
   boxShadow: active ? `0 0 0 2px ${c.focus}` : `0 1px 2px ${c.text}26, 0 3px 8px ${c.text}1f`,
 });
 export function Box({ style, onFocus, onBlur, ...input }: TextInputProps) {
   const c = useColors();
+  const radius = useRadius();
+  const { scale } = useAppearance();
   const [active, setActive] = useState(false);
   return (
     <TextInput {...input} placeholderTextColor={c.mutedText} onFocus={(e) => { setActive(true); onFocus?.(e); }} onBlur={(e) => { setActive(false); onBlur?.(e); }}
-      style={[boxFrame(c, active), { paddingHorizontal: space.m, paddingVertical: space.s + 2, color: c.text, fontSize: 16, lineHeight: 24, outlineStyle: 'none' } as unknown as TextStyle,
+      style={[boxFrame(c, active, radius), { paddingHorizontal: space.m, paddingVertical: space.s + 2, color: c.text, fontSize: 16 * scale, lineHeight: 24 * scale, outlineStyle: 'none' } as unknown as TextStyle,
         input.multiline ? { minHeight: 96, textAlignVertical: 'top' } : {}, style]} />
   );
 }
@@ -106,7 +114,8 @@ export function Dropdown<K extends string>({ label, options, value, onChange, hi
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(false);
   const chosen = options.find(([k]) => k === value)?.[1] ?? '';
-  const frame = boxFrame(c, active);
+  const { look, scale } = useAppearance();
+  const frame = boxFrame(c, active, look.cornerRadius);
   const caption = hideLabel ? null : <Txt kind="small" tone="mutedText">{label}</Txt>;
   if (Platform.OS === 'web') return (
     <Row gap={space.m} style={{ flexWrap: 'wrap' }}>
@@ -114,7 +123,7 @@ export function Dropdown<K extends string>({ label, options, value, onChange, hi
       <View>
         {createElement('select', {
           id, value, 'aria-label': label, onFocus: () => setActive(true), onBlur: () => setActive(false), onChange: (e: { target: { value: string } }) => onChange(e.target.value as K),
-          style: { ...frame, outline: 'none', color: c.text, font: 'inherit', fontSize: 16, fontFamily: font(look.fonts.body) ?? 'system-ui, sans-serif', paddingLeft: space.m, paddingRight: space.xxl, appearance: 'none', WebkitAppearance: 'none', cursor: 'pointer' },
+          style: { ...frame, outline: 'none', color: c.text, font: 'inherit', maxWidth: '100%', fontSize: 16 * scale, fontFamily: font(look.fonts.body) ?? 'system-ui, sans-serif', paddingLeft: space.m, paddingRight: space.xxl, appearance: 'none', WebkitAppearance: 'none', cursor: 'pointer' },
         }, options.map(([k, text]) => createElement('option', { key: k, value: k }, text)))}
         <View style={{ position: 'absolute', right: space.s, top: 0, bottom: 0, justifyContent: 'center', pointerEvents: 'none' }}><Icon name="arrow-drop-down" tone="mutedText" /></View>
       </View>
@@ -160,6 +169,7 @@ export function Screen({ children, narrow }: { children: ReactNode; narrow?: boo
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const c = useColors();
+  const radius = useRadius();
   const box = useRef<ComponentRef<typeof View>>(null);
   const close = useRef(onClose);
   close.current = onClose;

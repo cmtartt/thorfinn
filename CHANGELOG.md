@@ -4,6 +4,12 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-10 (2026-12-27)
+- Settings is back in the main menu
+- Appearance settings for every member: theme, light or dark, and five text sizes
+- The test bar along the top is gone; themes now live in Settings
+- To update: from rc-7 or later, just replace the files. From rc-6, reinstall. From anything older, reinstall and migrate.
+
 ## rc-9 (2026-12-27)
 - Copy link button on every post
 - Numbered zips and this changelog

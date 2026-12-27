@@ -1,4 +1,5 @@
 import plain from './plain.ts';
 
-// Every theme the test build's switcher offers. The live site gets only the one its pack uses.
+// Every theme members can pick in Settings. With only one here, the choice disappears.
+// The one a new member sees first is set in ../pack.ts.
 export default [plain];

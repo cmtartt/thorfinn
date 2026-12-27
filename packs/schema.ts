@@ -105,5 +105,5 @@ export const sitePackSchema = z.strictObject({
 
 export type SitePack = z.infer<typeof sitePackSchema>;
 
-/** A swappable look: colors, fonts, corners and spacing, and nothing else. */
+/** A swappable look: colors, fonts and corners. Spacing always comes from the site's default theme. */
 export interface Theme { id: string; label: string; look: z.infer<typeof lookSchema> }
