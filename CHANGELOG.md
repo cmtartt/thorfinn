@@ -4,6 +4,14 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-18 (2026-12-27)
+- Automatic check (off until you turn it on): a small AI model reads new posts and comments that every member can see, and asks a moderator to look at some. It never acts by itself. See "The automatic check" in `deploy/GUIDE.md`
+- It only runs while Amazon Bedrock is set to keep no data. If that changes, it stops and emails you
+- What it looks for is in `packs/norse/check.ts`, which is a draft for you to edit and approve
+- When the privacy note changes, members must confirm the new one before going on. Any change counts, even a typo, so batch your edits
+- To try the flags without AWS, start the server with `env TEST_CHECK=1 npm run dev` and post something containing "flag me"
+- To update: keep your own `packs/norse/pack.ts` and `deploy/site.conf`. On your computer, reinstall and migrate; on AWS, `create.sh` then `ship.sh`
+
 ## rc-17 (2026-12-27)
 - Anyone can join: invites are gone from sign-up, moderation and the server. `inviteOnly: true` in the pack brings them back
 - New admin command, `make-official`, to set up the account new members follow

@@ -29,12 +29,12 @@ export function usePrivacy() {
   return { confirmed, confirm: () => { confirmedNote = currentNote; set(true); }, reopen: () => { confirmedNote = null; set(false); } };
 }
 /** The whole note, with the button at the very end of it. */
-export const PrivacyStep = ({ onConfirm, children }: { onConfirm: () => void; children?: ReactNode }) => (
+export const PrivacyStep = ({ onConfirm, children, intro = t('privacy_first'), busy = false }: { onConfirm: () => void; children?: ReactNode; intro?: string; busy?: boolean }) => (
   <View style={{ gap: space.l }}>
     <Txt kind="title">{t('privacy_title')}</Txt>
-    <Txt>{t('privacy_first')}</Txt>
+    <Txt>{intro}</Txt>
     <Txt selectable>{pack.content.privacyNote}</Txt>
-    <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{children}<Button kind="primary" icon="check" label={t('privacy_confirm')} onPress={onConfirm} /></Row>
+    <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{children}<Button kind="primary" icon="check" label={t('privacy_confirm')} busy={busy} onPress={onConfirm} /></Row>
   </View>
 );
 
@@ -89,6 +89,20 @@ export function Join() {
       </View>
       <Problem error={error} />
       <Row style={{ justifyContent: 'space-between' }}><Button kind="quiet" label={t('sign_out')} onPress={signOut} /><Button kind="primary" label={t('join_action')} disabled={!ready} busy={busy} onPress={join} /></Row>
+    </Screen>
+  );
+}
+
+/** Members see this once after the note changes, before anything else. */
+export function PrivacyChanged() {
+  const { refresh, signOut } = useSession();
+  const { busy, error, run } = useAction();
+  const confirm = () => run(async () => { await api('POST', '/me/privacy', { confirmsPrivacy: currentNote }); await refresh(); });
+  return (
+    <Screen narrow>
+      <PrivacyStep intro={t('privacy_new')} busy={busy} onConfirm={confirm}><Button kind="quiet" label={t('sign_out')} onPress={signOut} /></PrivacyStep>
+      <Problem error={error} />
+      <Rule /><Txt>{t('privacy_no')}</Txt><DeleteAccount />
     </Screen>
   );
 }

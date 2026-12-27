@@ -7,7 +7,7 @@ import type { Storage } from './storage.ts';
 
 export type Role = 'member' | 'moderator' | 'admin';
 export interface Viewer { id: string; role: Role }
-export interface Deps { db: Db; pack: SitePack; identity: IdentityProvider; storage: Storage }
+export interface Deps { db: Db; pack: SitePack; identity: IdentityProvider; storage: Storage; checking?: boolean }
 
 /** Errors carry a code, never a sentence. The app turns codes into the site's own wording. */
 export class ApiError extends Error {

@@ -14,10 +14,12 @@ Parameters:
   HostedZoneId: { Type: String, Default: '' }
   SesIdentityArn: { Type: String, Default: '' }
   SenderEmail: { Type: String, Default: '' }
+  AiCheck: { Type: String, Default: 'off', AllowedValues: ['on', 'off'] }
 
 Conditions:
   IsProtected: !Equals [!Ref Protected, 'true']
   HasZone: !Not [!Equals [!Ref HostedZoneId, '']]
+  HasCheck: !Equals [!Ref AiCheck, 'on']
   HasSes: !Not [!Equals [!Ref SesIdentityArn, '']]
 
 Resources:
@@ -187,6 +189,24 @@ Resources:
               - { Effect: Allow, Action: 'secretsmanager:GetSecretValue', Resource: !GetAtt Database.MasterUserSecret.SecretArn }
               - { Effect: Allow, Action: ['cognito-idp:ListUsers', 'cognito-idp:AdminDeleteUser'], Resource: !GetAtt Users.Arn }
               - { Effect: Allow, Action: 'sns:Publish', Resource: !Ref Alerts }
+  # The automatic check may use this one model, inside the United States, and read the settings that say nothing is kept.
+  CheckPolicy:
+    Type: AWS::IAM::Policy
+    Condition: HasCheck
+    Properties:
+      PolicyName: check
+      Roles: [!Ref ServerRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: 'bedrock:InvokeModel'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.amazon.nova-2-lite-v1:0'
+              - !Sub 'arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/amazon.nova-2-lite-v1:0'
+              - !Sub 'arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/amazon.nova-2-lite-v1:0'
+              - !Sub 'arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/amazon.nova-2-lite-v1:0'
+          - { Effect: Allow, Action: ['bedrock:GetAccountDataRetention', 'bedrock:GetModelInvocationLoggingConfiguration'], Resource: '*' }
   ServerProfile:
     Type: AWS::IAM::InstanceProfile
     Properties: { Roles: [!Ref ServerRole] }

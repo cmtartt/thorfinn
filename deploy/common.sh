@@ -8,6 +8,7 @@ fail() { echo "$*" >&2; exit 1; }
 source deploy/site.conf
 for name in SITE SITE_PACK DOMAIN ALERT_EMAIL AWS_REGION; do [ -n "${!name:-}" ] || fail "deploy/site.conf is missing $name"; done
 case "$DOMAIN$ALERT_EMAIL" in *your-domain.com*) fail "deploy/site.conf still has the example domain in it.";; esac
+case "${AI_CHECK:-off}" in on|off) ;; *) fail "AI_CHECK in deploy/site.conf must be on or off";; esac
 export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
 command -v aws >/dev/null || fail "The AWS command line tool isn't installed. See deploy/GUIDE.md."
 aws sts get-caller-identity >/dev/null 2>&1 || fail "You aren't signed in to AWS. Run 'aws login' (or 'aws sso login'), then try again."

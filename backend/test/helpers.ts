@@ -39,7 +39,7 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
     url.pathname = `/${name}`;
     db = connect(url.href, 10);
     await migrate(db, new URL('../migrations/', import.meta.url));
-    server = createApp({ db, pack, identity, storage }).listen(0, '127.0.0.1');
+    server = createApp({ db, pack, identity, storage, checking: true }).listen(0, '127.0.0.1');
     await new Promise((done) => server.once('listening', done));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });

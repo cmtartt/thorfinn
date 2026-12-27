@@ -52,7 +52,8 @@ export default function ReportScreen() {
       <View style={{ gap: space.m }}>
         <Txt kind="heading">{t('reported_by')}</Txt>
         {[{ id: r.id, reason: r.reason, note: r.note, createdAt: r.createdAt, reporter: r.reporter }, ...r.others].map((o) => (
-          <View key={o.id}><PersonRow person={o.reporter} note={`${reasonName(o.reason)} \u00b7 ${when(o.createdAt)}`} />{o.note ? <Txt>{o.note}</Txt> : null}</View>
+          <View key={o.id}>{o.reporter ? <PersonRow person={o.reporter} note={`${reasonName(o.reason)} \u00b7 ${when(o.createdAt)}`} />
+            : <><Txt kind="strong">{t('auto_check')}</Txt><Txt kind="small" tone="mutedText">{`${reasonName(o.reason)} \u00b7 ${when(o.createdAt)}`}</Txt><Txt kind="small" tone="mutedText">{t('auto_check_note')}</Txt></>}{o.note ? <Txt>{o.note}</Txt> : null}</View>
         ))}
       </View>
       <Rule />

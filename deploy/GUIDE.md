@@ -56,6 +56,23 @@ bash deploy/admin.sh make-official that_handle
 
 **To go back to invite-only,** set `inviteOnly: true` in `pack.ts` and ship. Then `bash deploy/admin.sh invite` prints a single-use code, and admins can make more under Moderation. Existing members stay.
 
+## The automatic check (optional)
+
+A small AI model reads new posts and comments that every member can see, and asks a moderator to look at some of them. It never hides or removes anything and never bans anyone. Friends-only, group and kindred posts are never sent. Neither is the author's name, handle or email, though people may write names in a post.
+
+1. Read `packs/norse/check.ts`, change the wording and examples to fit, and set `reviewed: true`.
+2. Say in the privacy note that an automated check reads public posts. Members are asked to confirm the new note.
+3. Set `AI_CHECK=on` in `deploy/site.conf`, then run `bash deploy/create.sh` and `bash deploy/ship.sh`.
+4. Run `bash deploy/admin.sh check-samples`. It tries the made-up posts at the bottom of `check.ts` on the real model, and lists what it got wrong. Do this again whenever you change the rules.
+
+**What Amazon keeps:** nothing. `create.sh` sets Amazon Bedrock to keep no data in the three US regions the model can run in, for your whole AWS account. The one exception in Amazon's terms is material its systems flag as possible child sexual abuse. The server looks at those settings again about once a minute, and if one has changed it sends nothing and emails you. Amazon says it never trains on what Bedrock is sent.
+
+**What it costs:** roughly 50 cents per 1,000 posts. It stops at 1,000 a day (`dailyLimit` in `check.ts`), and the rest wait.
+
+**How it's doing:** `bash deploy/admin.sh check-stats` shows how many of its flags needed action. It only knows about what it flagged, so member reports still matter for what it misses.
+
+To stop it, set `AI_CHECK=off` and run `ship.sh`. Bedrock stays set to keep nothing.
+
 ## Everyday use
 
 | To do this | Run |
@@ -72,7 +89,7 @@ A release that doesn't start is undone by itself, and the previous version keeps
 - [ ] The privacy note says what's stored, who can see it, and that deleted accounts are erased within 30 days
 - [ ] A second admin you trust
 - [ ] A test restore of a database backup, so you know it works
-- [ ] A plan for illegal images, checked by a lawyer, before you share the address: with open sign-up, strangers can upload from day one
+- [ ] A plan for illegal images, checked by a lawyer, before you share the address: with open sign-up, strangers can upload from day one. US law can require a site to report child sexual abuse material it knows about to the CyberTipline and to preserve it, so ask about both. The site erases removed content on a schedule and has no way to hold something back yet
 - [ ] Sign-in emails: Cognito's own sender stops at 50 a day, for sign-ups and password resets together. After that, nobody new can join until the next day. Before opening up, verify your domain in Amazon SES, get out of its sandbox, and fill in the two SES lines in `site.conf`
 - [ ] Another developer has reviewed sign-in and permissions
 

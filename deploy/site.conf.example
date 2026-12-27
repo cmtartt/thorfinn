@@ -13,3 +13,6 @@ HOSTED_ZONE_ID=
 # is used, which stops at 50 emails a day: fine for a small test group.
 SES_IDENTITY_ARN=
 SENDER_EMAIL=
+# Optional: on or off. A small AI model on Amazon Bedrock reads new posts that every member can see, and asks a
+# moderator to look at some. Amazon keeps nothing and trains on nothing. See "The automatic check" in GUIDE.md.
+AI_CHECK=off

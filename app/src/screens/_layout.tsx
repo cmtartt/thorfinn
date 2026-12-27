@@ -8,7 +8,7 @@ import pack from '@site-pack';
 import { SessionProvider, useMe, useSession } from '../lib/session.tsx';
 import { AppearanceProvider } from '../lib/look.tsx';
 import { t, words } from '../lib/text.ts';
-import { Banned, Join, Offline, Welcome } from '../ui/entry.tsx';
+import { Banned, Join, Offline, PrivacyChanged, Welcome } from '../ui/entry.tsx';
 import { Icon, Loading, Logo, space, Txt, useColors, useRadius, useWide, type IconName } from '../ui/kit.tsx';
 
 export default function Root() {
@@ -26,7 +26,7 @@ function Gate() {
   const c = useColors();
   const screen = {
     loading: () => <Loading />, signed_out: () => <Welcome />, needs_account: () => <Join />, offline: () => <Offline />,
-    banned: () => <Banned />, ready: () => <Shell />,
+    banned: () => <Banned />, privacy: () => <PrivacyChanged />, ready: () => <Shell />,
   }[session.state];
   return <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>{screen()}</SafeAreaView>;
 }

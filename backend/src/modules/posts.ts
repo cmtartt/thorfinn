@@ -21,7 +21,7 @@ export const shapePost = (p: Record<string, unknown>) => ({
 
 const webLink = z.url({ protocol: /^https?$/ }).max(2000);
 
-export function posts({ db, pack }: Deps): Router {
+export function posts({ db, pack, checking }: Deps): Router {
   const router = Router();
   const common = { body: z.string().trim().max(pack.settings.limits.post).default(''), linkUrl: webLink.nullish() };
   const open = z.strictObject({ ...common, audience: z.enum(['everyone', 'friends']) });
@@ -43,6 +43,8 @@ export function posts({ db, pack }: Deps): Router {
       await q.query(
         `insert into feed_items (type, actor_id, subject_id, audience, group_id, created_at)
          select 'post', author_id, id, audience, group_id, created_at from posts where id = $1`, [rows[0].id]);
+      // Only what every member can see is ever checked automatically.
+      if (checking && post.audience === 'everyone') await q.query(`insert into checks (target_type, target_id) values ('post', $1)`, [rows[0].id]);
       return rows[0].id;
     });
     const { rows } = await db.query(`select ${POST_COLUMNS} from posts p ${POST_JOINS} where p.id = $2 and can_view_post($1, p.id)`, [me, id]);

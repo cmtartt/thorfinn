@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.ts';
-import { productionDeps } from './config.ts';
+import { productionDeps, startProductionChecks } from './config.ts';
 
 const deps = productionDeps();
 const server = createServer(createApp(deps));
+const stopChecks = startProductionChecks(deps);
 const port = Number(process.env.PORT ?? 8080);
 
 // Listens on this machine only. A proxy in front handles HTTPS and forwards here.
@@ -19,7 +20,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     if (stopping) return;
     stopping = true;
     setTimeout(() => process.exit(1), 20_000).unref(); // don't hang forever on a stuck request
-    server.close(() => { void deps.db.end().then(() => process.exit(0)); });
+    const checksDone = stopChecks();
+    server.close(() => { void checksDone.then(() => deps.db.end()).then(() => process.exit(0)); });
     server.closeIdleConnections();
   });
 }

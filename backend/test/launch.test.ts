@@ -23,3 +23,13 @@ test('the launch check catches test art, missing credits, missing files and plac
   pack.content.appealContact = 'x@example.com';
   assert.equal((await launchProblems(pack, url)).length, 3);
 });
+
+test('with the automatic check on, the note must mention it and a person must have approved its rules', async () => {
+  const url = pathToFileURL(`${await mkdtemp(`${tmpdir()}/art-`)}/`);
+  const pack = loadPack('placeholder');
+  pack.identity = { ...pack.identity, webOrigin: 'https://real.site', emailSender: 'hi@real.site' };
+  pack.content = { ...pack.content, appealContact: 'appeals@real.site', privacyNote: 'What we keep.' };
+  assert.equal((await launchProblems(pack, url, { reviewed: false })).length, 2);
+  pack.content.privacyNote = 'An automated check reads public posts.';
+  assert.deepEqual(await launchProblems(pack, url, { reviewed: true }), []);
+});

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import pack from '@site-pack';
 import { api, type LogEntry, type ReportSummary, type SiteInvite, type StaffPerson } from '../../lib/api.ts';
-import { useAction, useList } from '../../lib/data.ts';
+import { useAction, useList, useLoad } from '../../lib/data.ts';
 import { useMe } from '../../lib/session.tsx';
 import { t, when } from '../../lib/text.ts';
 import { defaultMessages, type MessageKey } from '../../../../packs/messages.ts';
@@ -29,8 +29,10 @@ export default function Moderation() {
 function Reports() {
   const [status, setStatus] = useState<ReportSummary['status']>('open');
   const { items, next, busy, error, more, reload } = useList<ReportSummary>(`/mod/reports?status=${status}`);
+  const { data: check } = useLoad<{ on: boolean; waiting: number; stalled: boolean }>('/mod/checks');
   return (
     <View style={{ gap: space.l }}>
+      {check?.on && check.stalled ? <View role="status"><Txt tone="danger">{t('auto_check_stalled', { n: check.waiting })}</Txt></View> : null}
       <Dropdown label={t('show')} value={status} onChange={setStatus} options={(['open', 'actioned', 'dismissed'] as const).map((s) => [s, t(`status_${s}`)])} />
       <Problem error={error} retry={reload} />
       {items === null ? (error ? null : <Loading />) : items.length === 0 ? <Txt tone="mutedText">{t(status === 'open' ? 'reports_empty' : 'reports_none')}</Txt> : (

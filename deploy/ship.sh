@@ -3,13 +3,13 @@
 # Refuses to ship placeholder text or test art unless you add --trial, for a site only your team can reach.
 source "$(dirname "$0")/common.sh"
 VERSION=$(node -p "require('./package.json').version")-$(date +%Y%m%d%H%M%S)
-export SITE_PACK
+export SITE_PACK AI_CHECK="${AI_CHECK:-off}"
 
 echo "Checking..."
 npm ci --silent
 npm run --silent check
 if ! npm run --silent launch-check; then
-  [ "${1:-}" = --trial ] || fail "Fix these in packs/$SITE_PACK/pack.ts, or run ship.sh --trial for a private test."
+  [ "${1:-}" = --trial ] || fail "Fix these in packs/$SITE_PACK, or run ship.sh --trial for a private test."
   echo "Shipping anyway, as a trial."
 fi
 
@@ -37,6 +37,7 @@ MEDIA_BUCKET=$(output MediaBucket)
 COGNITO_USER_POOL_ID=$(output UserPoolId)
 COGNITO_CLIENT_ID=$(output UserPoolClientId)
 ALERTS_TOPIC=$(output AlertsTopic)
+AI_CHECK=$AI_CHECK
 CADDY_SITE=$DOMAIN
 SIGN_IN_ORIGIN=https://cognito-idp.$AWS_REGION.amazonaws.com
 ENV

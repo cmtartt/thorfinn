@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { privacyVersion } from '../../packs/privacy.ts';
 import { ApiError, type Deps, type Role } from './http.ts';
 
 /** The sign-in service, kept behind this small interface so it can be swapped. */
@@ -46,16 +47,17 @@ export const signedIn = ({ identity, pack }: Deps): RequestHandler => async (req
   next();
 };
 
-interface AccountRow { id: string; role: Role; deleted: boolean; ban_reason: string | null; ban_expires: Date | null }
+interface AccountRow { id: string; role: Role; deleted: boolean; ban_reason: string | null; ban_expires: Date | null; privacy_version: string | null }
 
 /**
  * Loads the member and checks for a site ban on every request, so a ban
  * also stops sessions that are already open.
  */
-export const member = ({ db, pack }: Deps, options: { evenIfBanned?: boolean } = {}): RequestHandler =>
-  async (_req: Request, res: Response, next: NextFunction) => {
+export const member = ({ db, pack }: Deps, options: { evenIfBanned?: boolean; evenIfUnconfirmed?: boolean } = {}): RequestHandler => {
+  const note = privacyVersion(pack.content.privacyNote);
+  return async (_req: Request, res: Response, next: NextFunction) => {
     const { rows } = await db.query<AccountRow>(
-      `select u.id, u.role, u.deleted_at is not null as deleted, b.reason as ban_reason, b.expires_at as ban_expires
+      `select u.id, u.role, u.privacy_version, u.deleted_at is not null as deleted, b.reason as ban_reason, b.expires_at as ban_expires
        from users u
        left join bans b on b.user_id = u.id and b.group_id is null and b.lifted_at is null
          and (b.expires_at is null or b.expires_at > now())
@@ -70,6 +72,9 @@ export const member = ({ db, pack }: Deps, options: { evenIfBanned?: boolean } =
         reason: account.ban_reason, expiresAt: account.ban_expires, appealTo: pack.content.appealContact,
       });
     }
+    // The privacy note changed since they last agreed to it, so they read the new one first.
+    if (account.privacy_version !== note && !options.evenIfUnconfirmed) throw new ApiError(403, 'privacy_unconfirmed');
     res.locals.viewer = { id: account.id, role: account.role };
     next();
   };
+};

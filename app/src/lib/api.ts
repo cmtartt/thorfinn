@@ -31,8 +31,8 @@ export interface StaffProfile extends StaffPerson {
 }
 export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string; createdAt: string; about: Person | null; times: number }
 export interface Report extends ReportSummary {
-  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Person; stillThere: boolean;
-  aboutStanding: { role: Role; banned: boolean; deleted: boolean } | null; others: { id: string; reason: string; note: string; createdAt: string; reporter: Person }[];
+  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Person | null; stillThere: boolean;
+  aboutStanding: { role: Role; banned: boolean; deleted: boolean } | null; others: { id: string; reason: string; note: string; createdAt: string; reporter: Person | null }[];
 }
 export interface LogEntry { id: string; actorHandle: string; action: string; targetType: string; targetId: string; targetHandle: string | null; reason: string; at: string }
 export interface SiteInvite { id: string; status: 'open' | 'used' | 'expired' | 'revoked'; createdAt: string; expiresAt: string; createdBy: string | null; usedBy: string | null }
@@ -62,7 +62,7 @@ export function setTestToken(token: string | null) {
 }
 
 /** Codes that change who you are to the site. The session listens for these. */
-const SESSION_CODES = new Set(['sign_in_required', 'account_deleted', 'no_account', 'banned']);
+const SESSION_CODES = new Set(['sign_in_required', 'account_deleted', 'no_account', 'banned', 'privacy_unconfirmed']);
 let onSessionChange: (failure: ApiFailure) => void = () => {};
 export const listenForSessionChange = (listener: typeof onSessionChange) => { onSessionChange = listener; };
 

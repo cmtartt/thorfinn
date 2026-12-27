@@ -52,6 +52,7 @@ export function signup(deps: Deps): Router {
           [providerId, input.handle, input.displayName, currentNote],
         );
         const userId = rows[0]!.id;
+        await q.query('insert into privacy_confirmations (user_id, version) values ($1, $2)', [userId, currentNote]);
         if (invite) await spendInvite(q, invite.id, userId);
         // Follow the official account, so a new member's feed isn't empty.
         await q.query(
@@ -65,6 +66,19 @@ export function signup(deps: Deps): Router {
       if (isUniqueViolation(error, 'users_auth_provider_id_key')) throw new ApiError(409, 'account_exists');
       throw error;
     }
+  });
+
+  // For members who joined before the note changed.
+  router.post('/me/privacy', signedIn(deps), member(deps, { evenIfUnconfirmed: true }), async (req, res) => {
+    const { confirmsPrivacy } = parse(z.strictObject({ confirmsPrivacy: z.string().min(1).max(40) }), req.body);
+    if (confirmsPrivacy !== currentNote) throw new ApiError(409, 'privacy_changed');
+    const me = viewerOf(res).id;
+    await tx(db, async (q) => {
+      await q.query('insert into privacy_notes (version, body) values ($1, $2) on conflict do nothing', [currentNote, note]);
+      await q.query('insert into privacy_confirmations (user_id, version) values ($1, $2) on conflict (user_id, version) do update set confirmed_at = now()', [me, currentNote]);
+      await q.query('update users set privacy_version = $2, privacy_confirmed_at = now() where id = $1', [me, currentNote]);
+    });
+    res.status(204).end();
   });
 
   // The web app trades its tokens for cookies that page scripts can't read. Phones keep their tokens.
@@ -98,8 +112,8 @@ export function signup(deps: Deps): Router {
     res.clearCookie(SESSION_COOKIE, clear).clearCookie(REFRESH_COOKIE, clear).status(204).end();
   });
 
-  // Deleting an account must work even for someone who is banned.
-  router.delete('/me', signedIn(deps), member(deps, { evenIfBanned: true }), async (_req, res) => {
+  // Deleting an account must work even for someone who is banned, or who says no to a new privacy note.
+  router.delete('/me', signedIn(deps), member(deps, { evenIfBanned: true, evenIfUnconfirmed: true }), async (_req, res) => {
     await deleteAccount(deps, viewerOf(res).id);
     res.clearCookie(SESSION_COOKIE, clear).clearCookie(REFRESH_COOKIE, clear).status(204).end();
   });

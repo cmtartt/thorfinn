@@ -21,7 +21,7 @@ const targets = {
             from comments c where c.id = $2 and can_view_comment($1, c.id)`,
 };
 
-export function reports({ db, pack }: Deps): Router {
+export function reports({ db, pack, checking }: Deps): Router {
   const router = Router();
   const input = z.strictObject({
     targetType: z.enum(['user', 'group', 'post', 'comment']),
@@ -48,6 +48,13 @@ export function reports({ db, pack }: Deps): Router {
   router.use('/mod', requireRole('moderator'));
   // Nobody handles, or is shown, a report about themselves.
   const notMine = 'r.about_user_id is distinct from $1';
+
+  // So a check that has quietly stopped doesn't look like a quiet day.
+  router.get('/mod/checks', async (_req, res) => {
+    const { rows: [r] } = await db.query<{ waiting: number; stalled: boolean }>(
+      `select count(*)::int as waiting, coalesce(min(created_at) < now() - interval '15 minutes', false) as stalled from checks where state = 'waiting'`);
+    res.json({ on: checking ?? false, waiting: r!.waiting, stalled: r!.stalled });
+  });
 
   // The list shows no content. Open reports come oldest first, so none is forgotten, and several
   // reports of the same thing show once, with a count.
@@ -78,7 +85,7 @@ export function reports({ db, pack }: Deps): Router {
     const report = await tx(db, async (q) => {
       const { rows } = await q.query(
         `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar, p.id as p_id, p.handle as p_handle, p.display_name as p_name, p.avatar_id as p_avatar
-         from reports r left join users a on a.id = r.about_user_id join users p on p.id = r.reporter_id
+         from reports r left join users a on a.id = r.about_user_id left join users p on p.id = r.reporter_id
          where r.id = $2 and ${notMine}`, [me, id]);
       const row = rows[0];
       if (!row) throw notFound();
@@ -87,7 +94,7 @@ export function reports({ db, pack }: Deps): Router {
         `select 1 from moderation_log where actor_id = $1 and action = 'report_view' and target_id = $2 and created_at > now() - interval '1 hour'`, [me, id]);
       if (!seen.rowCount) await writeLog(q, { actor: me, action: 'report_view', targetType: 'report', target: id });
       const others = await q.query(
-        `select r.id, r.reason, r.note, r.created_at, p.id as p_id, p.handle, p.display_name, p.avatar_id from reports r join users p on p.id = r.reporter_id
+        `select r.id, r.reason, r.note, r.created_at, p.id as p_id, p.handle, p.display_name, p.avatar_id from reports r left join users p on p.id = r.reporter_id
          where r.target_type = $1 and r.target_id = $2 and r.status = $3 and r.id <> $4 and r.about_user_id is distinct from $5 order by r.created_at limit 50`, [row.target_type, row.target_id, row.status, id, me]);
       const live = await q.query<{ live: boolean }>(
         row.target_type === 'user' ? 'select deleted_at is null as live from users where id = $1'
@@ -101,8 +108,9 @@ export function reports({ db, pack }: Deps): Router {
       ...summary(report), note: report.note, content: report.snapshot, handledAt: report.handled_at,
       stillThere: report.live,
       aboutStanding: report.standing && { role: report.standing.role, banned: report.standing.banned, deleted: report.standing.deleted },
-      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: person({ ...o, id: o.p_id }) })),
-      reporter: person({ id: report.p_id, handle: report.p_handle, display_name: report.p_name, avatar_id: report.p_avatar }),
+      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: o.p_id ? person({ ...o, id: o.p_id }) : null })),
+      // Nobody: the automatic check raised it.
+      reporter: report.p_id ? person({ id: report.p_id, handle: report.p_handle, display_name: report.p_name, avatar_id: report.p_avatar }) : null,
     });
   });
 

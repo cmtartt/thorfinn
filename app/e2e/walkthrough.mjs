@@ -286,6 +286,19 @@ if (!invited) await step('moderation: no invites tab on an open site, and the lo
   await rowan.getByRole('tab', { name: 'Log' }).click();
   await text(rowan, /@rowan_test banned @marlow_test/).waitFor();
 });
+if (process.env.CHECK) await step('moderation: the automatic check flags a post, says so, and can be told it was wrong', async () => {
+  const res = await fetch('http://localhost:3000/v1/posts', { method: 'POST', headers: { authorization: 'Bearer tamsin', 'content-type': 'application/json' }, body: JSON.stringify({ body: 'Test post. Please flag me.', audience: 'everyone' }) });
+  assert.equal(res.status, 201);
+  await rowan.waitForTimeout(6000);
+  await rowan.getByRole('tab', { name: 'Reports' }).click();
+  await rowan.getByRole('link', { name: /About Tamsin/ }).last().click();
+  await text(rowan, 'Automatic check').waitFor();
+  await text(rowan, 'Test flag, not a real judgment.').waitFor();
+  await text(rowan, 'Test post. Please flag me.').waitFor();
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/auto-check.png` });
+  await button(rowan, 'No action needed').click();
+  await rowan.getByRole('tab', { name: 'Reports' }).waitFor();
+});
 await step('admin: make a moderator, whose phone then shows the tools, within limits', async () => {
   await rowan.getByRole('tab', { name: 'People' }).click();
   await rowan.getByLabel(/^Find anyone/).fill('tamsin');

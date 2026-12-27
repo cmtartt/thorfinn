@@ -9,7 +9,7 @@ const shape = (c: Record<string, unknown>) => ({
   id: c.id, body: c.body, createdAt: c.created_at, author: person({ id: c.author_id, handle: c.handle, display_name: c.display_name, avatar_id: c.avatar_id }),
 });
 
-export function comments({ db, pack }: Deps): Router {
+export function comments({ db, pack, checking }: Deps): Router {
   const router = Router();
   const input = z.strictObject({ body: z.string().trim().min(1).max(pack.settings.limits.comment) });
 
@@ -32,8 +32,9 @@ export function comments({ db, pack }: Deps): Router {
     const { body } = parse(input, req.body);
     await rateLimit(db, `comment:${me}`, 120, 3600);
     const { rows } = await db.query(
-      `with c as (insert into comments (post_id, author_id, body) select $2, $1, $3 where can_view_post($1, $2) returning *)
-       select c.*, u.handle, u.display_name, u.avatar_id from c join users u on u.id = c.author_id`, [me, idParam(req), body]);
+      `with c as (insert into comments (post_id, author_id, body) select $2, $1, $3 where can_view_post($1, $2) returning *),
+         queued as (insert into checks (target_type, target_id) select 'comment', c.id from c join posts p on p.id = c.post_id where $4 and p.audience = 'everyone')
+       select c.*, u.handle, u.display_name, u.avatar_id from c join users u on u.id = c.author_id`, [me, idParam(req), body, checking ?? false]);
     if (!rows[0]) throw notFound();
     res.status(201).json(shape(rows[0]));
   });
