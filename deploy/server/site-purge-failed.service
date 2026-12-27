@@ -1,0 +1,7 @@
+[Unit]
+Description=Tell the owner that erasing deleted accounts failed
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/site/env
+ExecStart=/usr/bin/aws sns publish --region ${AWS_REGION} --topic-arn ${ALERTS_TOPIC} --subject "Erasing deleted accounts failed" --message "Last night's clean-up did not finish. It tries again tonight. To see why, run: deploy/admin.sh logs"

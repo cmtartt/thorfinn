@@ -6,9 +6,11 @@ import plain from './themes/plain.ts'; // the theme this site uses
 const pack: SitePack = {
   identity: {
     name: 'Example Community', shortName: 'Example',
-    webOrigin: 'https://community.example.com', emailSender: 'hello@example.com', logo: 'logo.svg',
+    webOrigin: 'https://community.example.com', emailSender: 'hello@example.com',
   },
   look: plain.look,
+  // Sourced by the site's owner, never generated. Files go in this pack's art/ folder.
+  art: { logo: null, tabIcon: null },
   words: {
     group: 'Group', groups: 'Groups', member: 'Member', members: 'Members',
     groupOwner: 'Owner', groupModerator: 'Moderator', circle: 'Circle', circles: 'Circles', circleOwner: 'Owner', circleModerator: 'Moderator', siteModerator: 'Site moderator', siteAdmin: 'Admin',

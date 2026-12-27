@@ -1,0 +1,29 @@
+# HTTPS, the app's files, and the way in to the API. Visits are not logged.
+{$CADDY_SITE} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# Sites that members link to don't learn where the visitor came from.
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' {$SIGN_IN_ORIGIN}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+	# Until the site is open to everyone, search engines should not list it.
+	header X-Robots-Tag noindex
+
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * {$WEB_ROOT:/srv/site/current/web}
+		@hashed path /_expo/static/* /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@page not path /_expo/static/* /assets/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

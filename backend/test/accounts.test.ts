@@ -97,6 +97,22 @@ test('web sessions use a protected cookie and refuse changes from other sites', 
   assert.equal((await t.raw('GET', '/v1/me', { origin: 'https://evil.example' })).headers.get('access-control-allow-origin'), null);
 });
 
+test('a web session renews itself, only for our own site, and ends for good at sign-out', async () => {
+  const me = await t.join();
+  const origin = t.pack.identity.webOrigin;
+  const start = await t.raw('POST', '/v1/session', { authorization: `Bearer ${me.token}` }, { refreshToken: `refresh-${me.token}` });
+  const [session, refresh] = start.headers.getSetCookie().map((c) => c.split(';')[0]!);
+  assert.ok(start.headers.getSetCookie().every((c) => /HttpOnly/.test(c) && /Secure/.test(c)));
+  assert.equal((await t.raw('POST', '/v1/session/refresh', { cookie: refresh! })).body.error, 'wrong_origin');
+  assert.equal((await t.raw('POST', '/v1/session/refresh', { cookie: refresh!, origin: 'https://evil.example' })).body.error, 'wrong_origin');
+  const renewed = await t.raw('POST', '/v1/session/refresh', { cookie: refresh!, origin });
+  assert.equal(renewed.headers.getSetCookie()[0]!.split(';')[0], session);
+  assert.equal((await t.raw('DELETE', '/v1/session', { cookie: refresh! })).body.error, 'wrong_origin', 'nobody else can sign you out');
+  assert.equal((await t.raw('DELETE', '/v1/session', { cookie: refresh!, origin })).status, 204);
+  assert.equal((await t.raw('POST', '/v1/session/refresh', { cookie: refresh!, origin })).status, 401);
+  assert.equal((await t.raw('POST', '/v1/session/refresh', { origin })).status, 401);
+});
+
 test('deleting an account hides it at once, then erases it', async () => {
   const [gone, friend, heir, newer] = [await t.join('gone'), await t.join(), await t.join(), await t.join()];
   await t.call(gone, 'PATCH', '/me', { bio: 'private words' });

@@ -4,6 +4,14 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-15 (2026-12-27)
+- Deployable to AWS: see `deploy/GUIDE.md`
+- Real sign-in with email and password, including confirming an email and resetting a password. Nobody can use it to find out whether an email has an account
+- Web sessions renew themselves for up to 30 days
+- Pictures can be stored in a private S3 bucket
+- `npm run launch-check` finds test art, missing credits and placeholder text, and shipping stops if it finds any
+- To update: reinstall. There is no database change since rc-6
+
 ## rc-14 (2026-12-27)
 - Moderation screens: reports, people, invites, team and log
 - Moderators can remove a post or comment from its menu, and open anyone's moderator view from their profile

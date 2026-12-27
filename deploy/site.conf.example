@@ -1,0 +1,15 @@
+# Copy this to site.conf and fill it in. There are no secrets in here.
+
+SITE=thorfinn                     # short name for everything in AWS: lowercase letters, digits, hyphens
+SITE_PACK=norse                   # which pack in packs/
+DOMAIN=alpha.your-domain.com      # where the site will live
+ALERT_EMAIL=you@your-domain.com   # gets alarms and budget warnings
+AWS_REGION=us-west-2
+MONTHLY_BUDGET=60                 # dollars; you get an email at 80% and when it's forecast to go over
+
+# Optional. If the domain's DNS is in Route 53, its hosted zone ID, and the address is set for you.
+HOSTED_ZONE_ID=
+# Optional. A verified Amazon SES identity for sign-in emails. Without it, Cognito's own sender
+# is used, which stops at 50 emails a day: fine for a small test group.
+SES_IDENTITY_ARN=
+SENDER_EMAIL=

@@ -1,12 +1,12 @@
 // npm run admin -- migrate | invite | make-admin <handle> | purge
 import { loadPack } from '../../packs/index.ts';
-import { env, productionDeps } from '../src/config.ts';
-import { connect, migrate } from '../src/db.ts';
+import { database, productionDeps } from '../src/config.ts';
+import { migrate } from '../src/db.ts';
 import { createInvite } from '../src/modules/invites.ts';
 import { purge } from '../src/purge.ts';
 
 const [command, argument] = process.argv.slice(2);
-const db = connect(env('DATABASE_URL'));
+const db = database(2);
 try {
   if (command === 'migrate') {
     const applied = await migrate(db, new URL('../migrations/', import.meta.url));

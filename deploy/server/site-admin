@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Runs an admin command as the site's own user, with the site's settings.
+set -euo pipefail
+set -a; source /etc/site/env; set +a
+cd /srv/site/current
+exec sudo -u site --preserve-env node-24 backend/scripts/admin.ts "$@"

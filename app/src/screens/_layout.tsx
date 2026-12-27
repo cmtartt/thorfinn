@@ -9,12 +9,12 @@ import { SessionProvider, useMe, useSession } from '../lib/session.tsx';
 import { AppearanceProvider } from '../lib/look.tsx';
 import { t, words } from '../lib/text.ts';
 import { Banned, Join, Offline, Welcome } from '../ui/entry.tsx';
-import { Icon, Loading, space, Txt, useColors, useRadius, useWide, type IconName } from '../ui/kit.tsx';
+import { Icon, Loading, Logo, space, Txt, useColors, useRadius, useWide, type IconName } from '../ui/kit.tsx';
 
 export default function Root() {
   return (
     <SafeAreaProvider>
-      <Head><title>{pack.identity.name}</title></Head>
+      <Head><title>{pack.identity.name}</title>{pack.art.tabIcon ? <link rel="icon" href={`/art/${pack.art.tabIcon.file}`} /> : null}</Head>
       <StatusBar style="auto" />
       <AppearanceProvider><SessionProvider><Gate /></SessionProvider></AppearanceProvider>
     </SafeAreaProvider>
@@ -51,6 +51,7 @@ function Shell() {
   ];
   const nav = (
     <View role="navigation" style={wide ? { width: 240, padding: space.l, gap: space.xs, backgroundColor: c.nav } : { flexDirection: 'row', backgroundColor: c.nav }}>
+      {wide ? <Logo size={56} /> : null}
       {wide ? <Txt kind="heading" tone="onNav" style={{ padding: space.m, paddingBottom: space.l }}>{pack.identity.name}</Txt> : null}
       {items.map(({ href, label, icon, count }) => {
         const on = path === href || (href === '/moderate' && path.startsWith('/moderate/'));

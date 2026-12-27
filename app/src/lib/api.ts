@@ -68,10 +68,30 @@ export const listenForSessionChange = (listener: typeof onSessionChange) => { on
 
 const auth = (): Record<string, string> => (testToken ? { authorization: `Bearer ${testToken}` } : {});
 
+// A sign-in lasts an hour; the server can quietly renew it for a month. If many requests find
+// it expired at once, they share a single renewal.
+let renewing: Promise<boolean> | null = null;
+const renew = () => (renewing ??= fetch(`${BASE}/v1/session/refresh`, { method: 'POST', credentials: 'include' })
+  .then((r) => r.ok, () => false).finally(() => { renewing = null; }));
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const go = () => fetch(`${BASE}/v1${path}`, { ...init, credentials: 'include', headers: { ...init.headers, ...auth() } });
+  const res = await go();
+  if (res.status !== 401 || testToken || Platform.OS !== 'web') return res;
+  const { error } = await res.clone().json().catch(() => ({ error: '' }));
+  return error === 'sign_in_required' && (await renew()) ? go() : res;
+}
+/** Hands fresh tokens to the server, which keeps them in cookies that page scripts can't read. */
+export async function startSession(accessToken: string, refreshToken: string): Promise<void> {
+  const res = await fetch(`${BASE}/v1/session`, {
+    method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ refreshToken }),
+  }).catch(() => { throw new ApiFailure('offline'); });
+  if (!res.ok) throw new ApiFailure('generic');
+}
+
 /** Sends a picture. Everything else goes through api(). */
 export async function sendPicture(path: string, picture: Blob): Promise<void> {
   let res: Response;
-  try { res = await fetch(`${BASE}/v1${path}`, { method: 'PUT', credentials: 'include', headers: { 'content-type': picture.type, ...auth() }, body: picture }); }
+  try { res = await send(path, { method: 'PUT', headers: { 'content-type': picture.type }, body: picture }); }
   catch { throw new ApiFailure('offline'); }
   if (!res.ok) throw new ApiFailure((await res.json().catch(() => ({}))).error ?? 'generic');
 }
@@ -80,7 +100,7 @@ const pictures = new Map<string, Promise<string | null>>();
 export function loadPicture(id: string): Promise<string | null> {
   let found = pictures.get(id);
   if (!found) {
-    found = fetch(`${BASE}/v1/media/${id}`, { credentials: 'include', headers: auth() })
+    found = send(`/media/${id}`, {})
       .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null)).catch(() => null);
     pictures.set(id, found);
     void found.then((url) => { if (!url) pictures.delete(id); });
@@ -96,9 +116,8 @@ export function forgetPictures() {
 export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE}/v1${path}`, {
-      method, credentials: 'include',
-      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...auth() },
+    res = await send(path, {
+      method, headers: body === undefined ? {} : { 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch { throw new ApiFailure('offline'); }

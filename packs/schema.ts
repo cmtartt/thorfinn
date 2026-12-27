@@ -61,15 +61,25 @@ export const lookSchema = z.strictObject({
   });
 });
 
+/** A graphic made by a person, with its credit. Test art is allowed while building, never at launch. */
+const art = z.strictObject({
+  file: z.string().regex(/^[\w-]+\.(svg|png|webp|jpg|ico)$/), // in the pack's art/ folder
+  alt: z.string().min(1).max(200),
+  madeBy: z.string().min(1), source: z.string().min(1), license: z.string().min(1),
+  humanMade: z.literal(true),
+  test: z.boolean(),
+}).nullable();
+
 export const sitePackSchema = z.strictObject({
   identity: z.strictObject({
     name: word,
     shortName: z.string().trim().min(1).max(12),
     webOrigin: z.url().refine((u) => new URL(u).origin === u, 'origin only, with no path or trailing slash'),
     emailSender: z.email(),
-    logo: z.string().min(1),
   }),
   look: lookSchema,
+  // Null until the real thing exists; the site's name is shown as text instead.
+  art: z.strictObject({ logo: art, tabIcon: art }),
   // Code always says group, moderator, post. Only these labels reach a screen.
   words: z.strictObject({
     group: word, groups: word, member: word, members: word,

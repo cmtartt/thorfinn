@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, ApiFailure, forgetPictures, listenForSessionChange, setTestToken, type Me } from './api.ts';
 
 export type Session =
-  | { state: 'loading' | 'signed_out' | 'needs_account' | 'offline' }
+  | { state: 'loading' | 'needs_account' | 'offline' }
+  | { state: 'signed_out'; deleted?: boolean }
   | { state: 'banned'; reason: string; appealTo: string }
   | { state: 'ready'; me: Me };
 interface Value { session: Session; refresh: () => Promise<void>; quietRefresh: () => void; signOut: () => Promise<void> }
@@ -21,7 +22,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const apply = useCallback((e: ApiFailure) => {
     if (e.code === 'banned') setSession({ state: 'banned', reason: String(e.details.reason), appealTo: String(e.details.appealTo) });
     else if (e.code === 'no_account') setSession({ state: 'needs_account' });
-    else { setTestToken(null); setSession({ state: 'signed_out' }); }
+    else { setTestToken(null); setSession({ state: 'signed_out', deleted: e.code === 'account_deleted' }); }
   }, []);
   const refresh = useCallback(async () => {
     try { setSession({ state: 'ready', me: await api<Me>('GET', '/me') }); }

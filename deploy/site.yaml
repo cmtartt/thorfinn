@@ -1,0 +1,274 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One community site. Its own network, server, database, sign-in, storage and alarms.
+
+Parameters:
+  SiteName: { Type: String, AllowedPattern: '[a-z][a-z0-9-]{1,20}' }
+  Domain: { Type: String, AllowedPattern: '[a-z0-9.-]+\.[a-z]{2,}' }
+  AlertEmail: { Type: String }
+  MonthlyBudget: { Type: Number, Default: 60 }
+  ImageId: { Type: 'AWS::EC2::Image::Id', Description: Amazon Linux 2023 for ARM. create.sh looks it up once and then keeps it. }
+  InstanceType: { Type: String, Default: t4g.small }
+  DatabaseClass: { Type: String, Default: db.t4g.micro }
+  BackupDays: { Type: Number, Default: 7, MinValue: 1, MaxValue: 28, Description: Deleted accounts survive in backups this long. Keep it under the 30 days the site promises. }
+  Protected: { Type: String, Default: 'true', AllowedValues: ['true', 'false'], Description: Stops the database and accounts from being deleted. create.sh turns it on once everything exists. }
+  HostedZoneId: { Type: String, Default: '' }
+  SesIdentityArn: { Type: String, Default: '' }
+  SenderEmail: { Type: String, Default: '' }
+
+Conditions:
+  IsProtected: !Equals [!Ref Protected, 'true']
+  HasZone: !Not [!Equals [!Ref HostedZoneId, '']]
+  HasSes: !Not [!Equals [!Ref SesIdentityArn, '']]
+
+Resources:
+  # Network: the server is public, the database is reachable only from the server.
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties: { CidrBlock: 10.20.0.0/16, EnableDnsHostnames: true, EnableDnsSupport: true, Tags: [{ Key: Name, Value: !Ref SiteName }] }
+  Gateway: { Type: AWS::EC2::InternetGateway }
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Gateway }
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, CidrBlock: 10.20.0.0/24, AvailabilityZone: !Select [0, !GetAZs ''] }
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref PublicRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Gateway }
+  PublicRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref PublicRoutes }
+  DataSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, CidrBlock: 10.20.10.0/24, AvailabilityZone: !Select [0, !GetAZs ''] }
+  DataSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, CidrBlock: 10.20.11.0/24, AvailabilityZone: !Select [1, !GetAZs ''] }
+  ServerFirewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web traffic only. There is no SSH; commands go through Systems Manager.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Redirects to HTTPS and proves the domain is ours }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+  DatabaseFirewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL from the server only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref ServerFirewall, Description: The server }
+
+  # Database
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties: { DBSubnetGroupDescription: Private subnets, SubnetIds: [!Ref DataSubnetA, !Ref DataSubnetB] }
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion: '16'
+      EngineLifecycleSupport: open-source-rds-extended-support-disabled
+      DBInstanceClass: !Ref DatabaseClass
+      DBName: site
+      MasterUsername: site_owner
+      ManageMasterUserPassword: true # AWS creates it, stores it and changes it weekly
+      AllocatedStorage: '20'
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DatabaseSubnets
+      VPCSecurityGroups: [!Ref DatabaseFirewall]
+      BackupRetentionPeriod: !Ref BackupDays
+      DeleteAutomatedBackups: true
+      DeletionProtection: !Ref Protected
+      AutoMinorVersionUpgrade: true
+      CopyTagsToSnapshot: true
+      Tags: [{ Key: Name, Value: !Ref SiteName }]
+
+  # Sign-in. Email is an alias on a random username, so Cognito never reveals who has an account.
+  Users:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Ref SiteName
+      DeletionProtection: !If [IsProtected, ACTIVE, INACTIVE]
+      AliasAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      Schema: [{ Name: email, AttributeDataType: String, Required: true, Mutable: true }]
+      Policies: { PasswordPolicy: { MinimumLength: 12, RequireLowercase: false, RequireUppercase: false, RequireNumbers: false, RequireSymbols: false } }
+      AccountRecoverySetting: { RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }] }
+      # Plain on purpose: this can show on a lock screen, so it doesn't say what the site is.
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your code
+        EmailMessage: 'Your code is {####}. If you did not ask for this, you can ignore it.'
+      EmailConfiguration: !If
+        - HasSes
+        - { EmailSendingAccount: DEVELOPER, SourceArn: !Ref SesIdentityArn, From: !Ref SenderEmail }
+        - { EmailSendingAccount: COGNITO_DEFAULT }
+  WebClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      ClientName: web
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 1
+      IdTokenValidity: 1
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { AccessToken: hours, IdToken: hours, RefreshToken: days }
+
+  # Storage
+  Media:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      # A safety net against mistakes, for exactly as long as database backups last.
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: forget-deleted, Status: Enabled, NoncurrentVersionExpiration: { NoncurrentDays: !Ref BackupDays }, ExpiredObjectDeleteMarker: true }
+          - { Id: tidy-uploads, Status: Enabled, AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } }
+  Releases:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      LifecycleConfiguration: { Rules: [{ Id: old-releases, Status: Enabled, ExpirationInDays: 180 }] }
+  MediaPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Media
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Sid: HttpsOnly, Effect: Deny, Principal: '*', Action: 's3:*', Resource: [!GetAtt Media.Arn, !Sub '${Media.Arn}/*'], Condition: { Bool: { 'aws:SecureTransport': 'false' } } }]
+  ReleasesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Releases
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Sid: HttpsOnly, Effect: Deny, Principal: '*', Action: 's3:*', Resource: [!GetAtt Releases.Arn, !Sub '${Releases.Arn}/*'], Condition: { Bool: { 'aws:SecureTransport': 'false' } } }]
+
+  # Server. It holds nothing that can't be rebuilt: data is in the database and the media bucket.
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument: { Version: '2012-10-17', Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: 'sts:AssumeRole' }] }
+      ManagedPolicyArns: [!Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore']
+      Policies:
+        - PolicyName: site
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'], Resource: !Sub '${Media.Arn}/media/*' }
+              - { Effect: Allow, Action: 's3:ListBucket', Resource: !GetAtt Media.Arn } # so a missing picture reads as missing, not as forbidden
+              - { Effect: Allow, Action: 's3:GetObject', Resource: !Sub '${Releases.Arn}/*' }
+              - { Effect: Allow, Action: 'secretsmanager:GetSecretValue', Resource: !GetAtt Database.MasterUserSecret.SecretArn }
+              - { Effect: Allow, Action: ['cognito-idp:ListUsers', 'cognito-idp:AdminDeleteUser'], Resource: !GetAtt Users.Arn }
+              - { Effect: Allow, Action: 'sns:Publish', Resource: !Ref Alerts }
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ServerRole] }
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: PublicRoute
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings: [{ DeviceName: /dev/xvda, Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true } }]
+      NetworkInterfaces: [{ DeviceIndex: '0', SubnetId: !Ref PublicSubnet, GroupSet: [!Ref ServerFirewall], AssociatePublicIpAddress: true }]
+      Tags: [{ Key: Name, Value: !Ref SiteName }]
+  Address:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties: { Domain: vpc }
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Server }
+  DnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZone
+    Properties: { HostedZoneId: !Ref HostedZoneId, Name: !Ref Domain, Type: A, TTL: '300', ResourceRecords: [!Ref Address] }
+
+  # Being told when something is wrong
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties: { Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }] }
+  AlertsPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Alerts]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: cloudwatch.amazonaws.com }, Action: 'sns:Publish', Resource: !Ref Alerts, Condition: { StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' } } }]
+  ServerAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The server has stopped responding
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions: [{ Name: InstanceId, Value: !Ref Server }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  DatabaseSpaceAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The database has under 2 GB of space left
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Database }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 2000000000
+      ComparisonOperator: LessThanThreshold
+      AlarmActions: [!Ref Alerts]
+  Spending:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget: { BudgetName: !Sub '${SiteName}-monthly', BudgetType: COST, TimeUnit: MONTHLY, BudgetLimit: { Amount: !Ref MonthlyBudget, Unit: USD } }
+      NotificationsWithSubscribers:
+        - { Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }, Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }] }
+        - { Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }, Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }] }
+
+Outputs:
+  Domain: { Value: !Ref Domain }
+  ServerAddress: { Value: !Ref Address }
+  ServerId: { Value: !Ref Server }
+  ReleasesBucket: { Value: !Ref Releases }
+  MediaBucket: { Value: !Ref Media }
+  DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }
+  DatabaseId: { Value: !Ref Database }
+  DatabaseSecret: { Value: !GetAtt Database.MasterUserSecret.SecretArn }
+  UserPoolId: { Value: !Ref Users }
+  UserPoolClientId: { Value: !Ref WebClient }
+  AlertsTopic: { Value: !Ref Alerts }

@@ -1,6 +1,6 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { member, SESSION_COOKIE, signedIn } from '../auth.ts';
+import { cookie, member, REFRESH_COOKIE, SESSION_COOKIE, signedIn } from '../auth.ts';
 import { lockGroup, tx } from '../db.ts';
 import {
   ApiError, idParam, notFound, parse, rateLimit, viewerOf, type Deps,
@@ -16,7 +16,7 @@ const isUniqueViolation = (error: unknown, constraint: string) =>
 
 /** Sign-up and web sessions: for people who are signed in but may not have an account. */
 export function signup(deps: Deps): Router {
-  const { db, pack } = deps;
+  const { db, pack, identity } = deps;
   const router = Router();
   const body = z.strictObject({
     handle, displayName,
@@ -58,21 +58,41 @@ export function signup(deps: Deps): Router {
     }
   });
 
-  // The web app trades its token for a cookie that page scripts can't read. Phones keep the token.
-  router.post('/session', signedIn(deps), (_req, res) => {
-    res.cookie(SESSION_COOKIE, res.locals.token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
+  // The web app trades its tokens for cookies that page scripts can't read. Phones keep their tokens.
+  const safe = { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 30 * 86_400_000 } as const;
+  const { maxAge: _, ...clear } = safe;
+  const sameSite = (req: Request) => { if (req.headers.origin !== pack.identity.webOrigin) throw new ApiError(403, 'wrong_origin'); };
+  router.post('/session', signedIn(deps), (req, res) => {
+    const { refreshToken } = parse(z.strictObject({ refreshToken: z.string().max(4000).optional() }), req.body ?? {});
+    res.cookie(SESSION_COOKIE, res.locals.token, safe);
+    if (refreshToken) res.cookie(REFRESH_COOKIE, refreshToken, safe);
     res.status(204).end();
   });
-  router.delete('/session', (_req, res) => {
-    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
-    res.status(204).end();
+  // Sign-in tokens last an hour. This quietly gets the next one.
+  router.post('/session/refresh', async (req, res) => {
+    sameSite(req);
+    const refreshToken = cookie(req, REFRESH_COOKIE);
+    const token = refreshToken ? await identity.refresh(refreshToken) : null;
+    if (!token) {
+      res.clearCookie(SESSION_COOKIE, clear).clearCookie(REFRESH_COOKIE, clear);
+      throw new ApiError(401, 'sign_in_required');
+    }
+    res.cookie(SESSION_COOKIE, token, safe).status(204).end();
+  });
+  router.delete('/session', async (req, res) => {
+    const refreshToken = cookie(req, REFRESH_COOKIE);
+    if (refreshToken) {
+      sameSite(req);
+      // Signing out here must work even if the sign-in service is having trouble.
+      await identity.revoke(refreshToken).catch((error: unknown) => console.warn('could not revoke a session', error));
+    }
+    res.clearCookie(SESSION_COOKIE, clear).clearCookie(REFRESH_COOKIE, clear).status(204).end();
   });
 
   // Deleting an account must work even for someone who is banned.
   router.delete('/me', signedIn(deps), member(deps, { evenIfBanned: true }), async (_req, res) => {
     await deleteAccount(deps, viewerOf(res).id);
-    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
-    res.status(204).end();
+    res.clearCookie(SESSION_COOKIE, clear).clearCookie(REFRESH_COOKIE, clear).status(204).end();
   });
   return router;
 }

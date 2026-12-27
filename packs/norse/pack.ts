@@ -6,9 +6,11 @@ import peat from './themes/peat.ts'; // the theme this site uses
 const pack: SitePack = {
   identity: {
     name: 'Project: Thorfinn Alpha', shortName: 'Thorfinn',
-    webOrigin: 'https://norse.example.com', emailSender: 'hello@norse.example.com', logo: 'logo.svg',
+    webOrigin: 'https://norse.example.com', emailSender: 'hello@norse.example.com',
   },
   look: peat.look,
+  // Sourced by the site's owner, never generated. Files go in this pack's art/ folder.
+  art: { logo: null, tabIcon: null },
   words: {
     group: 'Group', groups: 'Groups', circle: 'Kindred', circles: 'Kindreds', member: 'Member', members: 'Members',
     groupOwner: 'Owner', groupModerator: 'Moderator', circleOwner: 'Leader', circleModerator: 'Moderator',

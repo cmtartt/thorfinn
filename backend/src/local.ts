@@ -12,6 +12,6 @@ const pack = loadPack();
 pack.identity.webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:8081';
 const app = createApp({
   pack, db: connect(env('DATABASE_URL')), storage: localStorage(process.env.MEDIA_DIR ?? '.media'),
-  identity: { verify: async (token) => token, deleteIdentity: async () => {} },
+  identity: { verify: async (token) => token, refresh: async () => null, revoke: async () => {}, deleteIdentity: async () => {} },
 });
 app.listen(3000, '127.0.0.1', () => console.log('http://127.0.0.1:3000'));

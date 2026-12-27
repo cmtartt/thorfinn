@@ -1,0 +1,7 @@
+[Unit]
+Description=Erase what deleted accounts left behind
+OnFailure=site-purge-failed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/site-admin purge

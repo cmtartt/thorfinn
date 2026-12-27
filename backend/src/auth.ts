@@ -5,20 +5,25 @@ import { ApiError, type Deps, type Role } from './http.ts';
 export interface IdentityProvider {
   /** Returns the service's ID for the person, or throws if the token isn't valid. */
   verify(token: string): Promise<string>;
+  /** Trades a long-lived refresh token for a new sign-in token. Null when it's no longer good. */
+  refresh(refreshToken: string): Promise<string | null>;
+  /** Makes a refresh token useless, at sign-out. */
+  revoke(refreshToken: string): Promise<void>;
   /** Erases the person's sign-in record. Must succeed if it is already gone. */
   deleteIdentity(providerId: string): Promise<void>;
 }
 
 export const SESSION_COOKIE = '__Host-session';
+export const REFRESH_COOKIE = '__Host-refresh';
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function bearer(req: Request): string | undefined {
   return /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
 }
-function cookie(req: Request): string | undefined {
+export function cookie(req: Request, name = SESSION_COOKIE): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const at = part.indexOf('=');
-    if (part.slice(0, at).trim() === SESSION_COOKIE) return part.slice(at + 1).trim();
+    if (part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
   }
   return undefined;
 }

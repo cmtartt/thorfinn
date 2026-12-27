@@ -2,8 +2,8 @@
 
 A neutral community platform. Everything that makes a site belong to one community lives in a **site pack**.
 
-**Built:** the alpha backend and every web screen: joining, the feed, posting, comments, profiles and pictures, search, groups, kindreds, reporting, settings, and moderation.
-**Not built yet:** real sign-in screens, the artwork launch check, and the AWS setup. Cognito is written on the server but untested against a real account.
+**Built:** the alpha backend, every web screen, real sign-in, and scripts that put it all on AWS.
+**Not proven yet:** a deployment to a real AWS account. It has been rehearsed against a simulated one.
 
 In the code, a kindred is a "circle". Each site's pack decides what members see.
 
@@ -90,15 +90,10 @@ Your test data stays. To start over with fresh test members instead, run `docker
 1. Anything that returns member content goes through `can_view_item`, `can_view_post`, `can_view_comment` or `can_view_profile`.
 2. No community terms, colors or on-screen sentences in core code. The API returns codes such as `banned`; the app words them.
 3. Never edit a migration that has run on a live site. Add a new numbered file.
-4. Secrets go in the environment, never in a pack.
+4. Secrets stay in AWS, never in a pack, a script or `site.conf`.
 
-## Running on EC2
+## Putting it on AWS
 
-One long-running Node process per site, behind a proxy that handles HTTPS and passes WebSocket upgrades through.
+See [deploy/GUIDE.md](deploy/GUIDE.md). In short: fill in `deploy/site.conf`, then run `deploy/create.sh` and `deploy/ship.sh`.
 
-1. Set `SITE_PACK`, `DATABASE_URL`, `MEDIA_DIR` (a folder for pictures, included in backups), `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_IDS` (comma-separated). `PORT` defaults to 8080.
-2. `npm ci --omit=dev`, then `npm run admin -- migrate`, then `npm start` under a process manager that restarts it.
-3. Schedule `npm run admin -- purge` once a day. It erases deleted accounts.
-4. Point health checks at `/health`. It fails if the database is unreachable.
-
-Give the server AWS access through an instance role, never stored keys. It needs `cognito-idp:ListUsers` and `cognito-idp:AdminDeleteUser` on this site's user pool only.
+`SITE_PACK=norse npm run launch-check` lists anything that isn't ready for real members, such as placeholder text or uncredited art.

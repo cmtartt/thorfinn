@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { createElement, useEffect, useId, useRef, useState, type ComponentRef, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
+  ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { explain } from '../lib/api.ts';
@@ -156,6 +156,10 @@ export const Empty = ({ title, body, children }: { title?: string; body: string;
   </View>
 );
 export const Rule = () => <View style={{ height: 1, backgroundColor: useColors().border }} />;
+
+/** The site's own logo, once its owner has sourced one. Until then the name stands alone. */
+export const Logo = ({ size }: { size: number }) => pack.art.logo
+  ? <Image source={{ uri: `/art/${pack.art.logo.file}` }} alt={pack.art.logo.alt} resizeMode="contain" style={{ width: size, height: size }} /> : null;
 
 /** A scrolling screen with a readable column. */
 export function Screen({ children, narrow }: { children: ReactNode; narrow?: boolean }) {

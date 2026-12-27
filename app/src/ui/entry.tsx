@@ -6,8 +6,10 @@ import { api, setTestToken, TEST_SIGN_IN } from '../lib/api.ts';
 import { useAction } from '../lib/data.ts';
 import { useSession } from '../lib/session.tsx';
 import { t } from '../lib/text.ts';
+import { REAL_SIGN_IN } from '../lib/cognito.ts';
 import { Appearance } from './appearance.tsx';
-import { Button, Choice, Field, Problem, Row, Rule, Screen, space, Txt } from './kit.tsx';
+import { Button, Choice, Field, Logo, Problem, Row, Rule, Screen, space, Txt } from './kit.tsx';
+import { SignIn } from './sign-in.tsx';
 
 export const Guidelines = () => (
   <View style={{ gap: space.m }}>
@@ -19,19 +21,20 @@ export const Guidelines = () => (
 );
 
 export function Welcome() {
-  const { refresh } = useSession();
+  const { refresh, session } = useSession();
   const [name, setName] = useState('');
   const { busy, run } = useAction();
   const enter = () => run(async () => { setTestToken(name.trim()); await refresh(); });
   return (
     <Screen narrow>
-      <View style={{ gap: space.m, paddingTop: space.xxl }}><Txt kind="title">{pack.identity.name}</Txt><Txt>{pack.content.welcome}</Txt></View>
+      <View style={{ gap: space.m, paddingTop: space.xxl }}><Logo size={96} /><Txt kind="title">{pack.identity.name}</Txt><Txt>{pack.content.welcome}</Txt></View>
+      {session.state === 'signed_out' && session.deleted ? <Txt aria-live="polite">{t('account_was_deleted')}</Txt> : null}
       {TEST_SIGN_IN ? (
         <View style={{ gap: space.m }}>
           <Field label={t('test_sign_in_name')} hint={t('test_sign_in_hint')} value={name} onChangeText={setName} autoCapitalize="none" onSubmitEditing={enter} />
           <Button kind="primary" label={t('sign_in')} disabled={!/^\w+$/.test(name.trim())} busy={busy} onPress={enter} />
         </View>
-      ) : <Txt tone="mutedText">{t('sign_in_unavailable')}</Txt>}
+      ) : REAL_SIGN_IN ? <SignIn /> : <Txt tone="mutedText">{t('sign_in_unavailable')}</Txt>}
       <Rule /><Guidelines />
     </Screen>
   );

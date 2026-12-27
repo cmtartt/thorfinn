@@ -4,8 +4,8 @@ import pg from 'pg';
 export type Db = pg.Pool;
 export type Queryable = Pick<pg.Pool | pg.PoolClient, 'query'>;
 
-export function connect(url: string, max = 5): Db {
-  const pool = new pg.Pool({ connectionString: url, max });
+export function connect(where: string | pg.PoolConfig, max = 5): Db {
+  const pool = new pg.Pool({ ...(typeof where === 'string' ? { connectionString: where } : where), max });
   // An idle connection can drop when the database restarts. The pool replaces it;
   // without this listener, Node would treat it as fatal and stop the server.
   pool.on('error', (error) => console.warn('idle database connection lost:', error.message));

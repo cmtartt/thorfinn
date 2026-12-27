@@ -20,8 +20,11 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
   const pack = structuredClone(loadPack());
   adjust(pack);
   const erasedIdentities: string[] = [];
+  const revoked = new Set<string>();
   const identity = {
     async verify(token: string) { if (!token.startsWith('t-')) throw new Error('bad token'); return token; },
+    async refresh(r: string) { return r.startsWith('refresh-') && !revoked.has(r) ? r.slice(8) : null; },
+    async revoke(r: string) { revoked.add(r); },
     async deleteIdentity(id: string) { if (id.includes('stuck')) throw new Error('service down'); erasedIdentities.push(id); },
   };
   const folder = `${tmpdir()}/${name}`;

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { loadPack } from '../../packs/index.ts';
+import { launchProblems } from '../scripts/launch-check.ts';
+
+test('the launch check catches test art, missing credits, missing files and placeholder text', async () => {
+  const folder = await mkdtemp(`${tmpdir()}/art-`);
+  const url = pathToFileURL(`${folder}/`);
+  const pack = loadPack('placeholder');
+  pack.identity = { ...pack.identity, webOrigin: 'https://real.site', emailSender: 'hi@real.site' };
+  pack.content = { ...pack.content, appealContact: 'appeals@real.site', privacyNote: 'What we keep.' };
+  assert.deepEqual(await launchProblems(pack, url), [], 'no art at all is fine');
+  const credit = { alt: 'Logo', madeBy: 'A Person', source: 'Commissioned', license: 'Full rights', humanMade: true as const };
+  pack.art = { logo: { file: 'logo.svg', ...credit, test: true }, tabIcon: null };
+  assert.deepEqual(await launchProblems(pack, url), ['art.logo is test art', "art.logo points to logo.svg, which isn't in the art folder"]);
+  await writeFile(`${folder}/logo.svg`, ''); await writeFile(`${folder}/mystery.png`, '');
+  pack.art.logo!.test = false;
+  assert.deepEqual(await launchProblems(pack, url), ['art/mystery.png has no credit in the pack']);
+  pack.content.privacyNote = 'DRAFT: replace me';
+  pack.content.appealContact = 'x@example.com';
+  assert.equal((await launchProblems(pack, url)).length, 3);
+});
