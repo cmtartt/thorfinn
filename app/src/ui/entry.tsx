@@ -6,6 +6,7 @@ import { api, setTestToken, TEST_SIGN_IN } from '../lib/api.ts';
 import { useAction } from '../lib/data.ts';
 import { useSession } from '../lib/session.tsx';
 import { t } from '../lib/text.ts';
+import { Appearance } from './appearance.tsx';
 import { Button, Choice, Field, Problem, Row, Rule, Screen, space, Txt } from './kit.tsx';
 
 export const Guidelines = () => (
@@ -56,6 +57,7 @@ export function Join() {
       {invited ? <><Txt>{t('join_intro')}</Txt><Field label={t('invite_code')} value={inviteCode} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} /></> : null}
       <Field label={t('handle')} hint={t('handle_hint')} value={handle} onChangeText={(v) => setHandle(v.replace(/\W/g, ''))} autoCapitalize="none" autoCorrect={false} maxLength={30} />
       <Field label={t('display_name')} hint={t('display_name_hint')} value={displayName} onChangeText={setName} maxLength={60} />
+      <Appearance note={t('appearance_note_joining')} />
       <Guidelines />
       <View>
         <Choice kind="checkbox" label={t('confirm_guidelines')} on={agreed} onPress={() => setAgreed(!agreed)} />

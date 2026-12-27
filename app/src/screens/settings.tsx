@@ -3,11 +3,11 @@ import { View } from 'react-native';
 import pack from '@site-pack';
 import { api, type Person } from '../lib/api.ts';
 import { useAction, useList } from '../lib/data.ts';
-import { SIZES, themeChoices, useAppearance, type TextSize } from '../lib/look.tsx';
 import { useMe, useSession } from '../lib/session.tsx';
 import { t } from '../lib/text.ts';
+import { Appearance } from '../ui/appearance.tsx';
 import { DeleteAccount, Guidelines } from '../ui/entry.tsx';
-import { Button, Dropdown, Field, Loading, Problem, Row, Rule, Screen, space, Txt } from '../ui/kit.tsx';
+import { Button, Field, Loading, Problem, Row, Rule, Screen, space, Txt } from '../ui/kit.tsx';
 import { PersonRow } from '../ui/people.tsx';
 
 export default function Settings() {
@@ -21,7 +21,7 @@ export default function Settings() {
   return (
     <Screen>
       <Txt kind="title">{t('nav_settings')}</Txt>
-      <Appearance /><Rule />
+      <Appearance note={t('appearance_note')} /><Rule />
       <View style={{ gap: space.l }}>
         <Txt kind="heading">{t('edit_profile')}</Txt>
         <Field label={t('display_name')} value={displayName} onChangeText={(v) => { setName(v); setSaved(false); }} maxLength={60} />
@@ -34,20 +34,6 @@ export default function Settings() {
       <Rule /><Row><Button icon="logout" label={t('sign_out')} onPress={signOut} /></Row>
       <Rule /><DeleteAccount handle={me.handle} />
     </Screen>
-  );
-}
-
-/** Theme, light or dark, and text size. Each change shows at once. */
-function Appearance() {
-  const { theme, mode, size, choose } = useAppearance();
-  return (
-    <View style={{ gap: space.m }}>
-      <Txt kind="heading">{t('appearance')}</Txt>
-      {themeChoices.length > 1 ? <Dropdown label={t('theme')} value={theme} onChange={(v) => choose({ theme: v })} options={themeChoices} /> : null}
-      <Dropdown label={t('mode')} value={mode} onChange={(v) => choose({ mode: v })} options={[['auto', t('mode_auto')], ['light', t('mode_light')], ['dark', t('mode_dark')]]} />
-      <Dropdown label={t('text_size')} value={size} onChange={(v) => choose({ size: v })} options={(Object.keys(SIZES) as TextSize[]).map((s) => [s, t(`size_${s}`)])} />
-      <Txt kind="small" tone="mutedText">{t('appearance_note')}</Txt>
-    </View>
   );
 }
 

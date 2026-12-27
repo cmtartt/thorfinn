@@ -32,6 +32,11 @@ await step('join: refused without a real invite, let in with one', async () => {
   assert.equal(await nova.getByLabel('Handle').inputValue(), 'novatest');
   await nova.getByLabel('Display name').fill('Nova Test');
   assert.ok(await button(nova, 'Create account').isDisabled(), 'age and guidelines come first');
+  const picker = nova.getByRole('combobox', { name: 'Theme' });
+  const themes = await picker.locator('option').evaluateAll((o) => o.map((x) => x.value));
+  assert.equal(await picker.inputValue(), themes[0], 'starts on the default');
+  await picker.selectOption(themes.at(-1));
+  assert.equal(await nova.getByLabel('Handle').inputValue(), 'novatest', 'changing it keeps the form');
   await nova.getByRole('checkbox', { name: /18 or older/ }).click();
   await nova.getByRole('checkbox', { name: /guidelines/ }).click();
   await button(nova, 'Create account').click();
@@ -39,6 +44,7 @@ await step('join: refused without a real invite, let in with one', async () => {
   await nova.getByLabel('Invite code').fill(process.env.INVITE);
   await button(nova, 'Create account').click();
   await text(nova, /quiet here/).waitFor();
+  assert.equal(await nova.evaluate(() => JSON.parse(localStorage.getItem('appearance')).theme), themes.at(-1), 'and it carries on after joining');
 });
 await step('post: a fast double click publishes once', async () => {
   await nova.locator('#compose').fill('Test: hello from Nova');

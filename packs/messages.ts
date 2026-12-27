@@ -5,7 +5,7 @@ export const defaultMessages = {
   // Signing in and joining
   sign_in: 'Sign in', sign_out: 'Sign out', continue: 'Continue',
   test_sign_in_title: 'Test sign-in', test_sign_in_hint: 'Test build only: any name signs you in as that person.', test_sign_in_name: 'Test name',
-  appearance: 'Appearance', theme: 'Theme', mode: 'Light or dark', text_size: 'Text size', appearance_note: 'Saved on this device only.',
+  appearance: 'Appearance', theme: 'Theme', mode: 'Light or dark', text_size: 'Text size', appearance_note: 'Saved on this device only.', appearance_note_joining: 'You can change these any time in Settings.',
   size_small: 'Small', size_standard: 'Standard', size_large: 'Large', size_larger: 'Larger', size_largest: 'Largest',
   mode_auto: 'Match device', mode_light: 'Light', mode_dark: 'Dark',
   sign_in_unavailable: 'Sign-in isn\u2019t connected on this build yet.',

@@ -4,6 +4,11 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-13 (2026-12-27)
+- Theme, light or dark, and text size can be chosen while signing up
+- Peat and oat confirmed as the default theme
+- To update: from rc-10 or later, replace the `packs` and `app/src` folders and reload. From older versions, see the notes below.
+
 ## rc-12 (2026-12-27)
 - Brisingamen's light version is a lighter, brighter yellow
 - To update: from rc-11, copy the `packs/norse/themes` folder and reload. From older versions, see the notes below.
