@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before } from 'node:test';
 import { loadPack, type SitePack } from '../../packs/index.ts';
+import { privacyVersion } from '../../packs/privacy.ts';
 import { createApp } from '../src/app.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
 import { localStorage } from '../src/storage.ts';
@@ -68,7 +69,7 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
     async join(prefix = 'user', role = 'member'): Promise<Person> {
       const handle = `${prefix}_${++n}`;
       const token = `t-${handle}`;
-      const res = await t.call(token, 'POST', '/signup', { handle, displayName: handle, confirmsMinimumAge: true, inviteCode: await t.invite() });
+      const res = await t.call(token, 'POST', '/signup', { handle, displayName: handle, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(pack.content.privacyNote), inviteCode: await t.invite() });
       if (res.status !== 201) throw new Error(`signup failed: ${res.text}`);
       if (role !== 'member') await db.query('update users set role = $2 where id = $1', [res.body.id, role]);
       return { id: res.body.id, token, handle };

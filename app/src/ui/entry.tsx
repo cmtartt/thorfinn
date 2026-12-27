@@ -1,14 +1,15 @@
 // What people see before they are in: welcome, joining, bans and outages.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import pack from '@site-pack';
 import { api, setTestToken, TEST_SIGN_IN } from '../lib/api.ts';
 import { useAction } from '../lib/data.ts';
 import { useSession } from '../lib/session.tsx';
+import { privacyVersion } from '../../../packs/privacy.ts';
 import { t } from '../lib/text.ts';
 import { REAL_SIGN_IN } from '../lib/cognito.ts';
 import { Appearance } from './appearance.tsx';
-import { Button, Choice, Field, Logo, Problem, Row, Rule, Screen, space, Txt } from './kit.tsx';
+import { Button, Choice, Field, Icon, Logo, Problem, Row, Rule, Screen, space, Txt } from './kit.tsx';
 import { SignIn } from './sign-in.tsx';
 
 export const Guidelines = () => (
@@ -17,6 +18,23 @@ export const Guidelines = () => (
     <View role="list" style={{ gap: space.m }}>
       {pack.content.guidelines.map((g) => <View key={g} role="listitem"><Txt>{g}</Txt></View>)}
     </View>
+  </View>
+);
+
+// Kept while the page is open, so someone who confirms before giving an email isn't asked twice.
+let confirmedNote: string | null = null;
+export const currentNote = privacyVersion(pack.content.privacyNote);
+export function usePrivacy() {
+  const [confirmed, set] = useState(confirmedNote === currentNote);
+  return { confirmed, confirm: () => { confirmedNote = currentNote; set(true); }, reopen: () => { confirmedNote = null; set(false); } };
+}
+/** The whole note, with the button at the very end of it. */
+export const PrivacyStep = ({ onConfirm, children }: { onConfirm: () => void; children?: ReactNode }) => (
+  <View style={{ gap: space.l }}>
+    <Txt kind="title">{t('privacy_title')}</Txt>
+    <Txt>{t('privacy_first')}</Txt>
+    <Txt selectable>{pack.content.privacyNote}</Txt>
+    <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{children}<Button kind="primary" icon="check" label={t('privacy_confirm')} onPress={onConfirm} /></Row>
   </View>
 );
 
@@ -41,6 +59,7 @@ export function Welcome() {
 }
 
 export function Join() {
+  const privacy = usePrivacy();
   const { refresh, signOut } = useSession();
   const [handle, setHandle] = useState('');
   const [displayName, setName] = useState('');
@@ -51,17 +70,19 @@ export function Join() {
   const invited = pack.settings.inviteOnly;
   const ready = /^\w{3,30}$/.test(handle) && displayName.trim() && (!invited || inviteCode.trim()) && age && agreed;
   const join = () => run(async () => {
-    await api('POST', '/signup', { handle, displayName, confirmsMinimumAge: true, ...(invited ? { inviteCode: inviteCode.trim() } : {}) });
+    await api('POST', '/signup', { handle, displayName, confirmsMinimumAge: true, confirmsPrivacy: currentNote, ...(invited ? { inviteCode: inviteCode.trim() } : {}) });
     await refresh();
   });
+  if (!privacy.confirmed) return <Screen narrow><PrivacyStep onConfirm={privacy.confirm}><Button kind="quiet" label={t('sign_out')} onPress={signOut} /></PrivacyStep></Screen>;
   return (
-    <Screen narrow>
+    <Screen narrow key="form">
       <Txt kind="title">{t('join_title', { site: pack.identity.name })}</Txt>
       {invited ? <><Txt>{t('join_intro')}</Txt><Field label={t('invite_code')} value={inviteCode} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} /></> : null}
       <Field label={t('handle')} hint={t('handle_hint')} value={handle} onChangeText={(v) => setHandle(v.replace(/\W/g, ''))} autoCapitalize="none" autoCorrect={false} maxLength={30} />
       <Field label={t('display_name')} hint={t('display_name_hint')} value={displayName} onChangeText={setName} maxLength={60} />
       <Appearance note={t('appearance_note_joining')} />
       <Guidelines />
+      <Row style={{ flexWrap: 'wrap' }}><Icon name="check" tone="mutedText" /><Txt tone="mutedText">{t('privacy_confirmed')}</Txt><Button kind="quiet" label={t('privacy_read_again')} onPress={privacy.reopen} /></Row>
       <View>
         <Choice kind="checkbox" label={t('confirm_guidelines')} on={agreed} onPress={() => setAgreed(!agreed)} />
         <Choice kind="checkbox" label={t('confirm_age', { age: pack.settings.minimumAge })} on={age} onPress={() => setAge(!age)} />

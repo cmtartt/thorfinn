@@ -4,6 +4,11 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-16 (2026-12-27)
+- The privacy note comes first when signing up, before an email address is asked for, and has to be confirmed
+- The server refuses sign-ups without it, and records who confirmed, when, and the exact wording
+- To update: keep your own `packs/norse/pack.ts` and `deploy/site.conf`. On your computer, migrate; on AWS, `ship.sh` does that for you. From before rc-15, reinstall too
+
 ## rc-15 (2026-12-27)
 - Deployable to AWS: see `deploy/GUIDE.md`
 - Real sign-in with email and password, including confirming an email and resetting a password. Nobody can use it to find out whether an email has an account

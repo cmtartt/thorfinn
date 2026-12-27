@@ -13,7 +13,7 @@ export const defaultMessages = {
   have_invite: 'I have an invite', have_account: 'I already have an account', forgot_password: 'Forgot your password?', create_title: 'Create your sign-in', create_body: 'First your email and a password. After that you\u2019ll enter your invite code and choose a name.',
   code_title: 'Check your email', code_body: 'If {email} can be used here, a code is on its way. It can take a minute, and may land in spam.', code: 'Code', code_confirm: 'Confirm', code_resend: 'Send another code', code_resent: 'Sent. Use the newest one.',
   reset_title: 'Reset your password', reset_send: 'Send a code', reset_save: 'Save new password', confirmed_sign_in: 'Your email is confirmed. Sign in to continue.', password_changed: 'Your password is changed. Sign in with the new one.', account_was_deleted: 'That account has been deleted.',
-  guidelines_title: 'Community guidelines', privacy_title: 'Privacy',
+  guidelines_title: 'Community guidelines', privacy_title: 'Privacy', privacy_first: 'Before you join, this is what the site stores about you and who can see it.', privacy_confirm: 'I\u2019ve read this and agree', privacy_confirmed: 'You confirmed the privacy note.', privacy_read_again: 'Read it again',
   join_title: 'Join {site}', join_intro: 'You\u2019ll need an invite code from the team.',
   invite_code: 'Invite code', handle: 'Handle', handle_hint: '3 to 30 letters, numbers or underscores. It doesn\u2019t need to be your real name.',
   display_name: 'Display name', display_name_hint: 'What people see. A nickname is fine.',
@@ -92,6 +92,7 @@ export const defaultMessages = {
   error_unreadable_picture: 'That file can\u2019t be used. Try a JPEG, PNG or WebP picture.', error_too_large: 'That file is too big.',
   error_admins_only: 'Only admins can do that to a member of the team.', error_already_handled: 'Someone else has already closed this report.', error_not_banned: 'They aren\u2019t banned any more.', error_not_yours: 'You can\u2019t remove that.',
   error_wrong_login: 'That email and password don\u2019t match an account here.', error_bad_code: 'That code isn\u2019t right, or it has expired.', error_weak_password: 'That password is too short. Use at least 12 characters.', error_email_taken: 'You already have an account with this email. Sign in, or reset your password.',
+  error_privacy_changed: 'The privacy note has changed since you opened this page. Reload to read the new one.',
   error_last_admin: 'You\u2019re the only admin. Make someone else an admin first.', error_not_found: 'This doesn\u2019t exist, or you can\u2019t see it.',
 } as const;
 export type MessageKey = keyof typeof defaultMessages;

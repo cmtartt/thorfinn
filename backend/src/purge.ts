@@ -30,7 +30,7 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
         await q.query('delete from rate_limits where key = $1 or key like $2', [`signup:${user.auth_provider_id}`, `%:${user.id}`]);
         await q.query(
           `update users set handle = null, auth_provider_id = null, display_name = '', bio = '',
-             age_confirmed_at = null, purged_at = now() where id = $1`, [user.id]);
+             age_confirmed_at = null, privacy_version = null, privacy_confirmed_at = null, purged_at = now() where id = $1`, [user.id]);
       });
       purged++;
     } catch (error) {

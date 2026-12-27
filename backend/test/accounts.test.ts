@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { privacyVersion } from '../../packs/privacy.ts';
 import { tx } from '../src/db.ts';
 import { holdInvite, spendInvite } from '../src/modules/invites.ts';
 import { purge } from '../src/purge.ts';
 import { setup } from './helpers.ts';
 
 const t = setup();
-const form = (handle: string, inviteCode?: string) => ({ handle, displayName: handle, confirmsMinimumAge: true, inviteCode });
+const form = (handle: string, inviteCode?: string) => ({ handle, displayName: handle, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(t.pack.content.privacyNote), inviteCode });
 
 test('sign-up needs a valid sign-in, a confirmed age and a usable invite', async () => {
   assert.equal((await t.raw('POST', '/v1/signup', {}, form('nobody', await t.invite()))).status, 401);
@@ -14,6 +15,19 @@ test('sign-up needs a valid sign-in, a confirmed age and a usable invite', async
   assert.equal((await t.call('t-n1', 'POST', '/signup', { ...form('nobody', await t.invite()), confirmsMinimumAge: false })).status, 400);
   assert.equal((await t.call('t-n1', 'POST', '/signup', form('nobody'))).status, 400);
   assert.equal((await t.call('t-n1', 'GET', '/me')).body.error, 'no_account');
+});
+
+test('nobody joins without confirming the current privacy note, and the exact wording is kept', async () => {
+  const code = await t.invite();
+  const { confirmsPrivacy, ...without } = form('reader_one', code);
+  assert.equal((await t.call('t-reader', 'POST', '/signup', without)).status, 400);
+  assert.equal((await t.call('t-reader', 'POST', '/signup', { ...without, confirmsPrivacy: privacyVersion('an older note') })).body.error, 'privacy_changed');
+  assert.equal((await t.call('t-reader', 'POST', '/signup', { ...without, confirmsPrivacy })).status, 201);
+  const { rows } = await t.db.query(
+    `select n.body, u.privacy_confirmed_at from users u join privacy_notes n on n.version = u.privacy_version where handle = 'reader_one'`);
+  assert.equal(rows[0].body, t.pack.content.privacyNote);
+  assert.ok(Date.now() - rows[0].privacy_confirmed_at < 60_000);
+  assert.notEqual(privacyVersion('Kept 30 days.'), privacyVersion('Kept 31 days.'));
 });
 
 test('used, expired, revoked and made-up invites are refused', async () => {

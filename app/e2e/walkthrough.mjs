@@ -1,6 +1,6 @@
 // Clicks through the app in a real browser, against the real backend with test members.
 // Setup: a fresh database with `npm run dev` and scripts/seed-dev.ts, and the web build served on :8081.
-// Run: INVITE=<code> node app/e2e/walkthrough.mjs   (needs Playwright)
+// Run: INVITE=<code> PRIVACY=<version from packs/privacy.ts> node app/e2e/walkthrough.mjs   (needs Playwright)
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright').then((m) => m.default ?? m);
 const browser = await chromium.launch();
@@ -27,6 +27,9 @@ const step = async (name, work) => { await work(); console.log('ok  ', name); };
 let nova, wren;
 await step('join: refused without a real invite, let in with one', async () => {
   nova = await enter('nova');
+  assert.equal(await nova.getByLabel('Invite code').count(), 0, 'the privacy note comes before the form');
+  await nova.getByRole('heading', { name: 'Privacy' }).waitFor();
+  await button(nova, 'I\u2019ve read this and agree').click();
   await nova.getByLabel('Invite code').fill('wrong');
   await nova.getByLabel('Handle').fill('nova test!');
   assert.equal(await nova.getByLabel('Handle').inputValue(), 'novatest');
@@ -265,7 +268,7 @@ await step('moderation: an invite made here really lets someone in, and shows as
   await rowan.getByRole('tab', { name: 'Invites' }).click();
   await button(rowan, 'Create an invite').click();
   const code = await rowan.locator('#invite-code').textContent();
-  const joined = await call('newbie', 'POST', '/signup', { handle: 'newbie_test', displayName: 'Newbie Test', confirmsMinimumAge: true, inviteCode: code });
+  const joined = await call('newbie', 'POST', '/signup', { handle: 'newbie_test', displayName: 'Newbie Test', confirmsMinimumAge: true, confirmsPrivacy: process.env.PRIVACY, inviteCode: code });
   assert.ok(joined.id);
   await rowan.getByRole('tab', { name: 'Log' }).click();
   await text(rowan, /@rowan_test banned @marlow_test/).waitFor();

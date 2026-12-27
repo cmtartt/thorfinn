@@ -5,6 +5,7 @@ import { lockGroup, tx } from '../db.ts';
 import {
   ApiError, idParam, notFound, parse, rateLimit, viewerOf, type Deps,
 } from '../http.ts';
+import { privacyVersion } from '../../../packs/privacy.ts';
 import { holdInvite, spendInvite } from './invites.ts';
 
 const RESERVED = new Set(['admin', 'administrator', 'moderator', 'mod', 'support', 'staff', 'system', 'official', 'security', 'me']);
@@ -22,13 +23,19 @@ export function signup(deps: Deps): Router {
     handle, displayName,
     // The person confirms they meet the site's minimum age. We don't store a birth date.
     confirmsMinimumAge: z.literal(true),
+    // Which wording of the privacy note they were shown and confirmed.
+    confirmsPrivacy: z.string().min(1).max(40),
     inviteCode: pack.settings.inviteOnly ? z.string().min(1).max(100) : z.string().max(100).optional(),
   });
 
+  const note = pack.content.privacyNote;
+  const currentNote = privacyVersion(note);
   router.post('/signup', signedIn(deps), async (req, res) => {
     const providerId = res.locals.providerId as string;
     await rateLimit(db, `signup:${providerId}`, 10, 3600);
     const input = parse(body, req.body);
+    // A page left open since before the note changed showed them something else.
+    if (input.confirmsPrivacy !== currentNote) throw new ApiError(409, 'privacy_changed');
     try {
       const id = await tx(db, async (q) => {
         // The invite comes first, so people without one learn nothing about which handles exist.
@@ -38,9 +45,11 @@ export function signup(deps: Deps): Router {
         if ((RESERVED.has(wanted) || wanted === official) && !invite?.fromCommandLine) {
           throw new ApiError(409, 'handle_unavailable');
         }
+        await q.query('insert into privacy_notes (version, body) values ($1, $2) on conflict do nothing', [currentNote, note]);
         const { rows } = await q.query<{ id: string }>(
-          `insert into users (auth_provider_id, handle, display_name, age_confirmed_at) values ($1, $2, $3, now()) returning id`,
-          [providerId, input.handle, input.displayName],
+          `insert into users (auth_provider_id, handle, display_name, age_confirmed_at, privacy_version, privacy_confirmed_at)
+           values ($1, $2, $3, now(), $4, now()) returning id`,
+          [providerId, input.handle, input.displayName, currentNote],
         );
         const userId = rows[0]!.id;
         if (invite) await spendInvite(q, invite.id, userId);

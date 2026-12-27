@@ -3,6 +3,7 @@
 import { connect } from '../src/db.ts';
 import { env } from '../src/config.ts';
 import { loadPack } from '../../packs/index.ts';
+import { privacyVersion } from '../../packs/privacy.ts';
 import { createInvite } from '../src/modules/invites.ts';
 
 const base = 'http://127.0.0.1:3000/v1';
@@ -23,7 +24,7 @@ const people: [string, string, string][] = [
 ];
 for (const [who, displayName, bio] of people) {
   const { code } = await createInvite(db, null, 1);
-  ids[who] = (await call(who, 'POST', '/signup', { handle: `${who}_test`, displayName, confirmsMinimumAge: true, inviteCode: code })).id;
+  ids[who] = (await call(who, 'POST', '/signup', { handle: `${who}_test`, displayName, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(pack.content.privacyNote), inviteCode: code })).id;
   if (bio) await call(who, 'PATCH', '/me', { bio });
 }
 await db.query(`update users set role = 'admin' where id = $1`, [ids.rowan]);

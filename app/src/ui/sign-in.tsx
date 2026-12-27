@@ -5,6 +5,7 @@ import { useAction } from '../lib/data.ts';
 import { useSession } from '../lib/session.tsx';
 import { t } from '../lib/text.ts';
 import type { MessageKey } from '../../../packs/messages.ts';
+import { PrivacyStep, usePrivacy } from './entry.tsx';
 import { Button, Field, Problem, Row, space, Txt } from './kit.tsx';
 
 type Step = 'in' | 'new' | 'confirm' | 'forgot' | 'reset';
@@ -12,6 +13,7 @@ type Step = 'in' | 'new' | 'confirm' | 'forgot' | 'reset';
 /** Sign in, create a sign-in, confirm an email, or reset a password. */
 export function SignIn() {
   const { refresh } = useSession();
+  const privacy = usePrivacy();
   const [step, setStep] = useState<Step>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,6 +50,8 @@ export function SignIn() {
         <>{emailField}{passwordField(false, enter)}{status}
           <Button kind="primary" label={t('sign_in')} disabled={!okEmail || !password} busy={busy} onPress={enter} />
           <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{link('have_invite', 'new')}{link('forgot_password', 'forgot')}</Row></>
+      ) : step === 'new' && !privacy.confirmed ? (
+        <PrivacyStep onConfirm={privacy.confirm}>{link('have_account', 'in')}</PrivacyStep>
       ) : step === 'new' ? (
         <><Txt kind="heading">{t('create_title')}</Txt><Txt>{t('create_body')}</Txt>{emailField}{passwordField(true, create)}{status}
           <Button kind="primary" label={t('continue')} disabled={!okEmail || !okPassword} busy={busy} onPress={create} /><Row>{link('have_account', 'in')}</Row></>
