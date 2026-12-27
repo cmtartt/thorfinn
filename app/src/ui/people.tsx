@@ -1,0 +1,64 @@
+import { Link } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Image, Pressable, View } from 'react-native';
+import pack from '@site-pack';
+import { api, loadPicture, type Person } from '../lib/api.ts';
+import { useAction } from '../lib/data.ts';
+import { t } from '../lib/text.ts';
+import { Button, Choice, Field, Problem, Row, Sheet, space, Txt, useColors } from './kit.tsx';
+
+/** Someone's picture, or the first letter of their name if they have none. */
+export function Avatar({ person, size = 40 }: { person: Person; size?: number }) {
+  const c = useColors();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setUrl(null);
+    if (person.avatarId) void loadPicture(person.avatarId).then((u) => { if (current) setUrl(u); });
+    return () => { current = false; };
+  }, [person.avatarId]);
+  return (
+    <View aria-hidden style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.navActive, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      {url ? <Image source={{ uri: url }} style={{ width: size, height: size }} alt="" />
+        : <Txt kind="strong" tone="onNav" style={{ fontSize: size * 0.42, lineHeight: size * 0.6 }}>{[...person.displayName][0]?.toUpperCase()}</Txt>}
+    </View>
+  );
+}
+export function PersonRow({ person, note, children }: { person: Person; note?: string; children?: ReactNode }) {
+  return (
+    <Row gap={space.m} style={{ paddingVertical: space.m, flexWrap: 'wrap' }}>
+      <Link href={{ pathname: '/u/[id]', params: { id: person.id } }} asChild>
+        <Pressable role="link" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>
+          <Avatar person={person} />
+          <View style={{ flex: 1 }}>
+            <Txt kind="strong">{person.displayName}</Txt>
+            <Txt kind="small" tone="mutedText">{note ?? `@${person.handle}`}</Txt>
+          </View>
+        </Pressable>
+      </Link>
+      {children ? <Row>{children}</Row> : null}
+    </Row>
+  );
+}
+
+export function ReportSheet({ type, id, onClose }: { type: 'user' | 'post' | 'comment' | 'group'; id: string; onClose: () => void }) {
+  const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [done, setDone] = useState(false);
+  const { busy, error, run } = useAction();
+  const send = async () => {
+    if (await run(() => api('POST', '/reports', { targetType: type, targetId: id, reason, note }))) setDone(true);
+  };
+  if (done) return <Sheet title={t('report_title')} onClose={onClose}><Txt aria-live="polite">{t('report_done')}</Txt><Row style={{ justifyContent: 'flex-end' }}><Button label={t('close')} onPress={onClose} /></Row></Sheet>;
+  return (
+    <Sheet title={t('report_title')} onClose={onClose}>
+      <View role="radiogroup" aria-label={t('report_reason')}>
+        <Txt kind="strong">{t('report_reason')}</Txt>
+        {pack.content.reportReasons.map((r) => <Choice key={r.id} kind="radio" label={r.label} on={reason === r.id} onPress={() => setReason(r.id)} />)}
+      </View>
+      <Field label={t('report_note')} value={note} onChangeText={setNote} multiline maxLength={2000} />
+      <Problem error={error} />
+      <Row style={{ justifyContent: 'flex-end' }}><Button label={t('cancel')} onPress={onClose} /><Button kind="primary" label={t('report_action')} disabled={!reason} busy={busy} onPress={send} /></Row>
+    </Sheet>
+  );
+}

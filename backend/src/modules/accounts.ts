@@ -1,0 +1,178 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { member, SESSION_COOKIE, signedIn } from '../auth.ts';
+import { lockGroup, tx } from '../db.ts';
+import {
+  ApiError, idParam, notFound, parse, rateLimit, viewerOf, type Deps,
+} from '../http.ts';
+import { holdInvite, spendInvite } from './invites.ts';
+
+const RESERVED = new Set(['admin', 'administrator', 'moderator', 'mod', 'support', 'staff', 'system', 'official', 'security', 'me']);
+const handle = z.string().regex(/^[A-Za-z0-9_]{3,30}$/);
+const displayName = z.string().trim().min(1).max(60);
+
+const isUniqueViolation = (error: unknown, constraint: string) =>
+  error instanceof Error && 'code' in error && error.code === '23505' && 'constraint' in error && error.constraint === constraint;
+
+/** Sign-up and web sessions: for people who are signed in but may not have an account. */
+export function signup(deps: Deps): Router {
+  const { db, pack } = deps;
+  const router = Router();
+  const body = z.strictObject({
+    handle, displayName,
+    // The person confirms they meet the site's minimum age. We don't store a birth date.
+    confirmsMinimumAge: z.literal(true),
+    inviteCode: pack.settings.inviteOnly ? z.string().min(1).max(100) : z.string().max(100).optional(),
+  });
+
+  router.post('/signup', signedIn(deps), async (req, res) => {
+    const providerId = res.locals.providerId as string;
+    await rateLimit(db, `signup:${providerId}`, 10, 3600);
+    const input = parse(body, req.body);
+    try {
+      const id = await tx(db, async (q) => {
+        // The invite comes first, so people without one learn nothing about which handles exist.
+        const invite = input.inviteCode ? await holdInvite(q, input.inviteCode) : undefined;
+        const wanted = input.handle.toLowerCase();
+        const official = pack.content.officialAccountHandle.toLowerCase();
+        if ((RESERVED.has(wanted) || wanted === official) && !invite?.fromCommandLine) {
+          throw new ApiError(409, 'handle_unavailable');
+        }
+        const { rows } = await q.query<{ id: string }>(
+          `insert into users (auth_provider_id, handle, display_name, age_confirmed_at) values ($1, $2, $3, now()) returning id`,
+          [providerId, input.handle, input.displayName],
+        );
+        const userId = rows[0]!.id;
+        if (invite) await spendInvite(q, invite.id, userId);
+        // Follow the official account, so a new member's feed isn't empty.
+        await q.query(
+          `insert into follows (follower_id, followed_id)
+           select $1, id from users where lower(handle) = $2 and id <> $1 and is_active(id)`, [userId, official]);
+        return userId;
+      });
+      res.status(201).json({ id });
+    } catch (error) {
+      if (isUniqueViolation(error, 'users_handle_key')) throw new ApiError(409, 'handle_unavailable');
+      if (isUniqueViolation(error, 'users_auth_provider_id_key')) throw new ApiError(409, 'account_exists');
+      throw error;
+    }
+  });
+
+  // The web app trades its token for a cookie that page scripts can't read. Phones keep the token.
+  router.post('/session', signedIn(deps), (_req, res) => {
+    res.cookie(SESSION_COOKIE, res.locals.token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
+    res.status(204).end();
+  });
+  router.delete('/session', (_req, res) => {
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
+    res.status(204).end();
+  });
+
+  // Deleting an account must work even for someone who is banned.
+  router.delete('/me', signedIn(deps), member(deps, { evenIfBanned: true }), async (_req, res) => {
+    await deleteAccount(deps, viewerOf(res).id);
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
+    res.status(204).end();
+  });
+  return router;
+}
+
+/** Hides the account at once. purgeDeletedAccounts() erases the content afterwards. */
+async function deleteAccount({ db }: Deps, id: string): Promise<void> {
+  await tx(db, async (q) => {
+    await lockAdmins(q);
+    if (await isLastAdmin(q, id)) throw new ApiError(409, 'last_admin');
+
+    // Holding the member's own row stops them creating or joining a group mid-deletion.
+    await q.query('select 1 from users where id = $1 for update', [id]);
+    const joined = await q.query<{ group_id: string }>('select group_id from group_members where user_id = $1 order by group_id', [id]);
+    for (const { group_id } of joined.rows) await lockGroup(q, group_id);
+    const owned = await q.query<{ group_id: string }>(
+      `delete from group_members where user_id = $1 and role = 'owner' returning group_id`, [id]);
+    await q.query('delete from group_members where user_id = $1', [id]);
+    for (const { group_id } of owned.rows) {
+      const { rowCount } = await q.query(
+        `update group_members set role = 'owner' where group_id = $1 and user_id = (
+           select user_id from group_members where group_id = $1 and is_active(user_id)
+           order by role = 'moderator' desc, created_at, user_id limit 1)`, [group_id]);
+      if (!rowCount) await q.query('update groups set deleted_at = now() where id = $1', [group_id]);
+    }
+    await q.query('delete from friendships where user_low_id = $1 or user_high_id = $1', [id]);
+    await q.query('delete from follows where follower_id = $1 or followed_id = $1', [id]);
+    await q.query('delete from blocks where blocker_id = $1 or blocked_id = $1', [id]);
+    await q.query('delete from mutes where muter_id = $1 or muted_id = $1', [id]);
+    await q.query('delete from group_invites where user_id = $1 or invited_by = $1', [id]);
+    await q.query('delete from join_requests where user_id = $1', [id]);
+    await q.query('update media set deleted_at = now() where owner_id = $1 and deleted_at is null', [id]);
+    await q.query(`update users set deleted_at = now(), role = 'member', avatar_id = null where id = $1`, [id]);
+  });
+}
+
+type Q = Parameters<Parameters<typeof tx>[1]>[0];
+/** Serializes changes to who is an admin, so two at once can't leave the site with none. */
+export const lockAdmins = (q: Q) => q.query(`select pg_advisory_xact_lock(hashtextextended('admins', 0))`);
+export async function isLastAdmin(q: Q, id: string): Promise<boolean> {
+  const { rows } = await q.query<{ last: boolean }>(
+    `select exists (select 1 from users where id = $1 and role = 'admin')
+        and not exists (select 1 from users where role = 'admin' and id <> $1 and is_active(id)) as last`, [id]);
+  return rows[0]!.last;
+}
+
+export function accounts({ db, pack }: Deps): Router {
+  const router = Router();
+
+  const me = async (id: string) => {
+    const { rows } = await db.query(
+      `select u.*,
+         (select count(*)::int from friendships f where $1 in (f.user_low_id, f.user_high_id) and f.status = 'pending' and f.requested_by <> $1
+            and can_view_profile($1, f.requested_by)) as friend_requests,
+         (select count(*)::int from group_invites i where i.user_id = $1 and can_view_group($1, i.group_id)) as group_invites
+       from users u where u.id = $1`, [id]);
+    const u = rows[0];
+    return { ...person(u), bio: u.bio, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites } };
+  };
+
+  router.get('/me', async (_req, res) => { res.json(await me(viewerOf(res).id)); });
+
+  const edit = z.strictObject({ displayName: displayName.optional(), bio: z.string().trim().max(pack.settings.limits.bio).optional() });
+  router.patch('/me', async (req, res) => {
+    const input = parse(edit, req.body);
+    const { id } = viewerOf(res);
+    await db.query('update users set display_name = coalesce($2, display_name), bio = coalesce($3, bio) where id = $1',
+      [id, input.displayName ?? null, input.bio ?? null]);
+    res.json(await me(id));
+  });
+
+  router.get('/users', async (req, res) => {
+    const query = parse(z.string().trim().min(1).max(60), req.query.query);
+    const { rows } = await db.query(
+      `select id, handle, display_name, avatar_id from users
+       where (position(lower($2) in lower(handle)) > 0 or position(lower($2) in lower(display_name)) > 0) and can_view_profile($1, id)
+       order by starts_with(lower(handle), lower($2)) or starts_with(lower(display_name), lower($2)) desc, lower(handle) limit 20`,
+      [viewerOf(res).id, query]);
+    res.json({ items: rows.map(person) });
+  });
+
+  router.get('/users/:id', async (req, res) => {
+    const viewer = viewerOf(res).id;
+    const { rows } = await db.query(
+      `select u.id, u.handle, u.display_name, u.avatar_id, u.bio, u.created_at,
+              exists (select 1 from follows where follower_id = $1 and followed_id = u.id) as following,
+              exists (select 1 from follows where follower_id = u.id and followed_id = $1) as follows_you,
+              exists (select 1 from mutes where muter_id = $1 and muted_id = u.id) as muted,
+              (select case when status = 'accepted' then 'friends' when requested_by = $1 then 'request_sent' else 'request_received' end
+               from friendships where user_low_id = least($1::uuid, u.id) and user_high_id = greatest($1::uuid, u.id)) as friendship
+       from users u where u.id = $2 and can_view_profile($1, u.id)`, [viewer, idParam(req)]);
+    const u = rows[0];
+    if (!u) throw notFound();
+    res.json({
+      ...person(u), bio: u.bio, joinedAt: u.created_at,
+      relationship: u.id === viewer ? null
+        : { following: u.following, followsYou: u.follows_you, muted: u.muted, friendship: u.friendship ?? 'none' },
+    });
+  });
+
+  return router;
+}
+
+export const person = (u: Record<string, unknown>) => ({ id: u.id, handle: u.handle, displayName: u.display_name, avatarId: u.avatar_id ?? null });

@@ -1,0 +1,97 @@
+import { Platform } from 'react-native';
+import type { MessageKey } from '../../../packs/messages.ts';
+import { defaultMessages } from '../../../packs/messages.ts';
+import { t } from './text.ts';
+
+export interface Person { id: string; handle: string; displayName: string; avatarId: string | null }
+export interface Me extends Person { bio: string; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number } }
+export type Kind = 'group' | 'circle';
+export type JoinMode = 'invite' | 'approval' | 'open';
+export interface Group {
+  id: string; kind: Kind; name: string; description: string; joinMode: JoinMode; accent: string | null;
+  yourRole: 'member' | 'moderator' | 'owner' | null; status: 'member' | 'invited' | 'requested' | 'none';
+  joinedAt?: string; rules?: string; welcome?: string; ownerTitle?: string; moderatorTitle?: string;
+}
+export interface Post {
+  id: string; body: string; linkUrl: string | null; audience: 'everyone' | 'friends' | 'group'; createdAt: string;
+  commentCount: number; author: Person; group: { id: string; name: string } | null;
+}
+export interface Comment { id: string; body: string; createdAt: string; author: Person }
+export interface FeedItem { id: string; type: string; at: string; actor: Person; post?: Post; group?: { id: string; name: string; description: string } }
+export interface Profile extends Person {
+  bio: string; joinedAt: string;
+  relationship: null | { following: boolean; followsYou: boolean; muted: boolean; friendship: 'none' | 'friends' | 'request_sent' | 'request_received' };
+}
+export interface Page<T> { items: T[]; next: string | null }
+
+export class ApiFailure extends Error {
+  readonly code: string;
+  readonly details: Record<string, unknown>;
+  constructor(code: string, details: Record<string, unknown> = {}) { super(code); this.code = code; this.details = details; }
+}
+/** Turns any failure into a sentence for the person. */
+export function explain(error: unknown): string {
+  const key = `error_${error instanceof ApiFailure ? error.code : 'generic'}`;
+  return t(key in defaultMessages ? (key as MessageKey) : 'error_generic');
+}
+
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
+export const TEST_SIGN_IN = process.env.EXPO_PUBLIC_TEST_SIGN_IN === '1';
+
+// Test sign-in only. A real web session lives in a cookie that scripts can't read.
+const KEY = 'test-session';
+let testToken: string | null = TEST_SIGN_IN && Platform.OS === 'web' ? globalThis.sessionStorage?.getItem(KEY) ?? null : null;
+export function setTestToken(token: string | null) {
+  testToken = token;
+  if (Platform.OS !== 'web') return;
+  if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY);
+}
+
+/** Codes that change who you are to the site. The session listens for these. */
+const SESSION_CODES = new Set(['sign_in_required', 'account_deleted', 'no_account', 'banned']);
+let onSessionChange: (failure: ApiFailure) => void = () => {};
+export const listenForSessionChange = (listener: typeof onSessionChange) => { onSessionChange = listener; };
+
+const auth = (): Record<string, string> => (testToken ? { authorization: `Bearer ${testToken}` } : {});
+
+/** Sends a picture. Everything else goes through api(). */
+export async function sendPicture(path: string, picture: Blob): Promise<void> {
+  let res: Response;
+  try { res = await fetch(`${BASE}/v1${path}`, { method: 'PUT', credentials: 'include', headers: { 'content-type': picture.type, ...auth() }, body: picture }); }
+  catch { throw new ApiFailure('offline'); }
+  if (!res.ok) throw new ApiFailure((await res.json().catch(() => ({}))).error ?? 'generic');
+}
+// Pictures need the same permission as everything else, so they are fetched, not just linked.
+const pictures = new Map<string, Promise<string | null>>();
+export function loadPicture(id: string): Promise<string | null> {
+  let found = pictures.get(id);
+  if (!found) {
+    found = fetch(`${BASE}/v1/media/${id}`, { credentials: 'include', headers: auth() })
+      .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null)).catch(() => null);
+    pictures.set(id, found);
+    void found.then((url) => { if (!url) pictures.delete(id); });
+  }
+  return found;
+}
+/** Forgets every picture, so the next person to sign in here doesn't inherit them. */
+export function forgetPictures() {
+  for (const p of pictures.values()) void p.then((url) => { if (url) URL.revokeObjectURL(url); });
+  pictures.clear();
+}
+
+export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/v1${path}`, {
+      method, credentials: 'include',
+      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...auth() },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch { throw new ApiFailure('offline'); }
+  const data = res.status === 204 ? undefined : await res.json().catch(() => ({ error: 'generic' }));
+  if (res.ok) return data as T;
+  const { error, ...details } = data ?? {};
+  const failure = new ApiFailure(error ?? 'generic', details);
+  if (SESSION_CODES.has(failure.code)) onSessionChange(failure);
+  throw failure;
+}

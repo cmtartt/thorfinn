@@ -1,0 +1,145 @@
+import { Router } from 'express';
+import type pg from 'pg';
+import { z } from 'zod';
+import { tx } from '../db.ts';
+import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
+import { writeLog } from '../modlog.ts';
+import { person } from './accounts.ts';
+
+// For each kind of target: who it is about, a copy of what it said, and whether the reporter ($1)
+// may see it. You can only report what you can see, plus anyone you have blocked.
+const targets = {
+  user: `select u.id as about, jsonb_build_object('handle', u.handle, 'displayName', u.display_name, 'bio', u.bio, 'avatarId', u.avatar_id) as snapshot
+         from users u where u.id = $2 and u.deleted_at is null and (can_view_profile($1, u.id)
+           or (is_active(u.id) and exists (select 1 from blocks where blocker_id = $1 and blocked_id = u.id)))`,
+  group: `select (select user_id from group_members where group_id = g.id and role = 'owner') as about,
+                 jsonb_build_object('name', g.name, 'description', g.description, 'kind', g.kind, 'settings', g.settings) as snapshot
+          from groups g where g.id = $2 and can_view_group($1, g.id)`,
+  post: `select p.author_id as about, jsonb_build_object('body', p.body, 'linkUrl', p.link_url, 'audience', p.audience, 'groupId', p.group_id) as snapshot
+         from posts p where p.id = $2 and can_view_post($1, p.id)`,
+  comment: `select c.author_id as about, jsonb_build_object('body', c.body, 'postId', c.post_id) as snapshot
+            from comments c where c.id = $2 and can_view_comment($1, c.id)`,
+};
+
+export function reports({ db, pack }: Deps): Router {
+  const router = Router();
+  const input = z.strictObject({
+    targetType: z.enum(['user', 'group', 'post', 'comment']),
+    targetId: z.guid(),
+    reason: z.enum(pack.content.reportReasons.map((r) => r.id)),
+    note: z.string().trim().max(2000).default(''),
+  });
+
+  router.post('/reports', async (req, res) => {
+    const me = viewerOf(res).id;
+    const r = parse(input, req.body);
+    await rateLimit(db, `report:${me}`, 30, 3600);
+    const { rows } = await db.query<{ about: string | null; snapshot: unknown }>(targets[r.targetType], [me, r.targetId]);
+    const target = rows[0];
+    if (!target) throw notFound();
+    if (target.about === me && r.targetType !== 'group') throw new ApiError(400, 'cannot_target_self');
+    await db.query(
+      `insert into reports (reporter_id, target_type, target_id, about_user_id, reason, note, snapshot) values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (reporter_id, target_type, target_id) where status = 'open' do nothing`,
+      [me, r.targetType, r.targetId, target.about, r.reason, r.note, target.snapshot]);
+    res.status(204).end();
+  });
+
+  router.use('/mod', requireRole('moderator'));
+  // Nobody handles, or is shown, a report about themselves.
+  const notMine = 'r.about_user_id is distinct from $1';
+
+  // The list shows no content. Open reports come oldest first, so none is forgotten.
+  router.get('/mod/reports', async (req, res) => {
+    const status = parse(z.enum(['open', 'actioned', 'dismissed']).default('open'), req.query.status);
+    const [order, compare] = status === 'open' ? ['asc', '>'] : ['desc', '<'];
+    const cursor = readCursor(req, status === 'open' ? 'oldest' : 'newest');
+    const { rows } = await db.query(
+      `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar, r.created_at::text as cursor_at, r.id as cursor_id
+       from reports r left join users a on a.id = r.about_user_id
+       where r.status = $2 and ${notMine} and (r.created_at, r.id) ${compare} ($3::timestamptz, $4::uuid)
+       order by r.created_at ${order}, r.id ${order} limit $5`, [viewerOf(res).id, status, cursor.at, cursor.id, PAGE_FETCH]);
+    res.json(page(rows, summary));
+  });
+  const summary = (r: Record<string, unknown>) => ({
+    id: r.id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target_id, createdAt: r.created_at,
+    about: r.about_user_id ? person({ id: r.about_user_id, handle: r.about_handle, display_name: r.about_name, avatar_id: r.about_avatar }) : null,
+  });
+
+  // Opening one shows the content, so it leaves a record.
+  router.get('/mod/reports/:id', async (req, res) => {
+    const me = viewerOf(res).id;
+    const id = idParam(req);
+    const report = await tx(db, async (q) => {
+      const { rows } = await q.query(
+        `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar, p.id as p_id, p.handle as p_handle, p.display_name as p_name, p.avatar_id as p_avatar
+         from reports r left join users a on a.id = r.about_user_id join users p on p.id = r.reporter_id
+         where r.id = $2 and ${notMine}`, [me, id]);
+      if (!rows[0]) throw notFound();
+      await writeLog(q, { actor: me, action: 'report_view', targetType: 'report', target: id });
+      return rows[0];
+    });
+    res.json({
+      ...summary(report), note: report.note, content: report.snapshot, handledAt: report.handled_at,
+      reporter: person({ id: report.p_id, handle: report.p_handle, display_name: report.p_name, avatar_id: report.p_avatar }),
+    });
+  });
+
+  router.patch('/mod/reports/:id', async (req, res) => {
+    const { status } = parse(z.strictObject({ status: z.enum(['actioned', 'dismissed']) }), req.body);
+    const me = viewerOf(res).id;
+    const id = idParam(req);
+    await tx(db, async (q) => {
+      const { rows } = await q.query<{ status: string }>(`select r.status from reports r where r.id = $2 and ${notMine} for update`, [me, id]);
+      if (!rows[0]) throw notFound();
+      if (rows[0].status !== 'open') throw new ApiError(409, 'already_handled');
+      await q.query('update reports set status = $2, handled_by = $3, handled_at = now() where id = $1', [id, status, me]);
+      await writeLog(q, { actor: me, action: `report_${status}`, targetType: 'report', target: id });
+    });
+    res.status(204).end();
+  });
+
+  // Removing content. Staff can act on what they can see anyway or what was reported, never on
+  // private posts they were not shown. Only admins act on other staff, as with bans.
+  const reason = z.strictObject({ reason: z.string().trim().min(1).max(1000) });
+  const reported = (type: string) => `exists (select 1 from reports where target_type = '${type}' and target_id = x.id)`;
+  const removable = {
+    post: { table: 'posts', visible: 'can_view_post($1, x.id)', live: 'x.deleted_at is null and x.removed_at is null' },
+    comment: { table: 'comments', visible: 'can_view_comment($1, x.id)', live: 'x.deleted_at is null and x.removed_at is null' },
+  };
+  const checkRank = (row: { author_role: string } | undefined, role: string) => {
+    if (!row) throw notFound();
+    if (row.author_role !== 'member' && role !== 'admin') throw new ApiError(403, 'admins_only');
+  };
+  for (const [type, t] of Object.entries(removable) as ['post' | 'comment', typeof removable.post][]) {
+    router.post(`/mod/${t.table}/:id/remove`, async (req, res) => {
+      const input = parse(reason, req.body);
+      const { id: me, role } = viewerOf(res);
+      const id = idParam(req);
+      await tx(db, async (q: pg.PoolClient) => {
+        const { rows } = await q.query(
+          `select a.role as author_role from ${t.table} x join users a on a.id = x.author_id
+           where x.id = $2 and ${t.live} and (${t.visible} or ${reported(type)}) for update of x`, [me, id]);
+        checkRank(rows[0], role);
+        await q.query(`update ${t.table} set removed_at = now(), removed_by = $2 where id = $1`, [id, me]);
+        await writeLog(q, { actor: me, action: `${type}_remove`, targetType: type, target: id, reason: input.reason });
+      });
+      res.status(204).end();
+    });
+  }
+  router.post('/mod/groups/:id/remove', async (req, res) => {
+    const input = parse(reason, req.body);
+    const { id: me, role } = viewerOf(res);
+    const id = idParam(req);
+    await tx(db, async (q) => {
+      const { rows } = await q.query(
+        `select coalesce((select u.role from group_members m join users u on u.id = m.user_id where m.group_id = x.id and m.role = 'owner'), 'member') as author_role
+         from groups x where x.id = $1 and x.deleted_at is null for update`, [id]);
+      checkRank(rows[0], role);
+      await q.query('update groups set deleted_at = now() where id = $1', [id]);
+      await writeLog(q, { actor: me, action: 'group_remove', targetType: 'group', target: id, reason: input.reason, group: id });
+    });
+    res.status(204).end();
+  });
+  return router;
+}

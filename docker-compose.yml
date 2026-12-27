@@ -1,0 +1,6 @@
+# A local database for development and tests. Not for production.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_HOST_AUTH_METHOD: trust }
+    ports: ["127.0.0.1:5433:5432"]

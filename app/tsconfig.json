@@ -1,0 +1,8 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true, "noUncheckedIndexedAccess": true, "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true,
+    "paths": { "@site-pack": ["../packs/placeholder/pack.ts"], "@site-themes": ["../packs/placeholder/themes/index.ts"], "zod": ["../node_modules/zod"] }
+  },
+  "include": ["src", "*.ts"]
+}

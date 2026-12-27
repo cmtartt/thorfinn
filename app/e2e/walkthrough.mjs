@@ -1,0 +1,287 @@
+// Clicks through the app in a real browser, against the real backend with test members.
+// Setup: a fresh database with `npm run dev` and scripts/seed-dev.ts, and the web build served on :8081.
+// Run: INVITE=<code> node app/e2e/walkthrough.mjs   (needs Playwright)
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright').then((m) => m.default ?? m);
+const browser = await chromium.launch();
+const problems = [];
+const API = 'http://localhost:3000/v1';
+const call = (who, method, path, body) => fetch(API + path, { method, headers: { authorization: `Bearer ${who}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => r.status === 204 ? null : r.json());
+
+async function enter(who, size = { width: 390, height: 844 }) {
+  const context = await browser.newContext({ viewport: size });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('Failed to load resource')) problems.push(`${who}: ${m.text().slice(0, 300)}`); });
+  await page.goto('http://localhost:8081/');
+  await page.getByLabel('Test name').fill(who);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  return page;
+}
+const button = (p, name) => p.getByRole('button', { name, exact: true }).filter({ visible: true });
+const link = (p, name) => p.getByRole('link', { name, exact: true }).filter({ visible: true });
+const text = (p, value) => p.getByText(value).filter({ visible: true });
+const step = async (name, work) => { await work(); console.log('ok  ', name); };
+
+let nova, wren;
+await step('join: refused without a real invite, let in with one', async () => {
+  nova = await enter('nova');
+  await nova.getByLabel('Invite code').fill('wrong');
+  await nova.getByLabel('Handle').fill('nova test!');
+  assert.equal(await nova.getByLabel('Handle').inputValue(), 'novatest');
+  await nova.getByLabel('Display name').fill('Nova Test');
+  assert.ok(await button(nova, 'Create account').isDisabled(), 'age and guidelines come first');
+  await nova.getByRole('checkbox', { name: /18 or older/ }).click();
+  await nova.getByRole('checkbox', { name: /guidelines/ }).click();
+  await button(nova, 'Create account').click();
+  await nova.getByRole('alert').getByText(/isn.t valid/).waitFor();
+  await nova.getByLabel('Invite code').fill(process.env.INVITE);
+  await button(nova, 'Create account').click();
+  await text(nova, /quiet here/).waitFor();
+});
+await step('post: a fast double click publishes once', async () => {
+  await nova.locator('#compose').fill('Test: hello from Nova');
+  await button(nova, 'Publish').dblclick();
+  await text(nova, 'Test: hello from Nova').first().waitFor();
+  await nova.waitForTimeout(400);
+  assert.equal(await text(nova, 'Test: hello from Nova').count(), 1);
+  assert.equal(await nova.locator('#compose').inputValue(), '');
+});
+await step('post: friends only is marked, and links open safely', async () => {
+  await nova.getByLabel('Who can see this').selectOption({ label: 'Friends only' });
+  await button(nova, 'Add a link').click();
+  await nova.getByLabel('Link', { exact: true }).fill('example.com/page');
+  await button(nova, 'Publish').click();
+  await text(nova, /· Friends only/).waitFor();
+  const a = nova.locator('a[href="https://example.com/page"]');
+  assert.match(await a.getAttribute('rel'), /noopener/);
+  assert.equal(await a.getAttribute('target'), '_blank');
+});
+await step('people: search, follow, and ask to be friends', async () => {
+  await link(nova, 'Search').click();
+  await nova.getByLabel(/^Search for/).filter({ visible: true }).fill('en tes'); // the middle of "Wren Test"
+  await nova.getByRole('link', { name: /Imogen Test/ }).waitFor();
+  await nova.getByLabel(/^Search for/).filter({ visible: true }).fill('@wren');
+  await nova.getByRole('link', { name: /Wren Test/ }).click();
+  await button(nova, 'Follow').click();
+  await button(nova, 'Following').waitFor();
+  await button(nova, 'Add friend').click();
+  await button(nova, 'Cancel request').waitFor();
+});
+await step('requests: accept one, and it leaves the list', async () => {
+  wren = await enter('wren', { width: 1200, height: 850 });
+  await wren.getByRole('link', { name: 'You (3)' }).click();
+  await wren.getByRole('tab', { name: 'Requests (3)' }).click();
+  const row = wren.getByRole('link', { name: /Nova Test/ }).locator('..');
+  await row.getByRole('button', { name: 'Accept' }).click();
+  await wren.getByRole('link', { name: /Nova Test/ }).waitFor({ state: 'detached' });
+  await wren.getByRole('link', { name: 'You (2)' }).waitFor();
+  await wren.getByRole('tab', { name: 'Friends' }).click();
+  await wren.getByRole('link', { name: /Nova Test/ }).waitFor();
+});
+await step('replies: write one, then delete it', async () => {
+  await link(wren, 'Home').click();
+  await text(wren, /help you most|helped you most/).waitFor();
+  await link(wren, '2 comments').click();
+  await wren.getByLabel('Write a comment').filter({ visible: true }).fill('Test reply');
+  await button(wren, 'Comment').click();
+  const mine = wren.locator('div[dir=auto]').filter({ hasText: /^Test reply$/, visible: true }); // not the text box
+  await mine.waitFor();
+  await button(wren, 'More actions').last().click();
+  await button(wren, 'Delete').click();
+  await text(wren, 'Delete this comment?').waitFor();
+  await button(wren, 'Delete').last().click();
+  await mine.waitFor({ state: 'detached' });
+  await button(wren, 'Back').click();
+  await text(wren, 'Test post with a link.').waitFor();
+});
+await step('report: sent, and it reaches the moderators', async () => {
+  await wren.getByRole('article').filter({ hasText: 'Test post with a link.', visible: true }).getByRole('button', { name: 'More actions' }).click();
+  await button(wren, 'Report').click();
+  assert.ok(await button(wren, 'Send report').isDisabled(), 'a reason is required');
+  await wren.waitForTimeout(150);
+  for (let i = 0; i < 14; i++) {
+    assert.ok(await wren.evaluate(() => !!document.activeElement?.closest('[role=dialog]')), `keyboard focus left the dialog after ${i} tabs`);
+    await wren.keyboard.press('Tab');
+  }
+  await wren.getByRole('radio', { name: 'Spam or scams' }).click();
+  await button(wren, 'Send report').click();
+  await text(wren, /A moderator will look/).waitFor();
+  await wren.keyboard.press('Escape');
+  await text(wren, /A moderator will look/).waitFor({ state: 'detached' });
+  assert.equal((await call('rowan', 'GET', '/mod/reports')).items.length, 1);
+});
+await step('block: they vanish from the feed, and can be unblocked in Settings', async () => {
+  await link(wren, 'Marlow Test').first().click();
+  await wren.getByRole('heading', { name: 'Marlow Test' }).waitFor();
+  await button(wren, 'Following').waitFor();
+  await button(wren, 'More actions').first().click();
+  await button(wren, 'Block').click();
+  await text(wren, 'Block Marlow Test?').waitFor();
+  await button(wren, 'Block').last().click();
+  await wren.getByRole('heading', { name: 'Home' }).waitFor();
+  await text(wren, 'Test: hello from Nova').waitFor();
+  assert.equal(await text(wren, 'Marlow Test').count(), 0);
+  await wren.getByRole('link', { name: /^You/ }).click();
+  await button(wren, 'Settings').click();
+  await button(wren, 'Unblock').click();
+  await button(wren, 'Unblock').waitFor({ state: 'detached' });
+});
+await step('hidden and missing pages look the same, and the back button works', async () => {
+  await wren.goto('http://localhost:8081/post/00000000-0000-4000-8000-000000000000');
+  await text(wren, 'Not available').waitFor();
+  await wren.goto('http://localhost:8081/post/nonsense');
+  await text(wren, 'Not available').waitFor();
+  await wren.goto('http://localhost:8081/search');
+  await link(wren, 'Groups').click();
+  await wren.getByRole('heading', { name: 'Groups' }).waitFor();
+  await wren.goBack();
+  await wren.getByRole('heading', { name: 'Search' }).filter({ visible: true }).waitFor();
+});
+await step('groups: create one, post inside, and find it by search', async () => {
+  await wren.goto('http://localhost:8081/groups');
+  await button(wren, 'New group').click();
+  await wren.getByLabel('Name', { exact: true }).fill('Test Readers');
+  await button(wren, 'Create').click();
+  await wren.getByRole('heading', { name: 'Test Readers' }).waitFor();
+  await wren.locator('#compose-group').fill('Test: first page');
+  await button(wren, 'Publish').click();
+  await text(wren, 'Test: first page').waitFor();
+  assert.equal(await text(wren, 'Who can see this').count(), 0, 'a group post cannot be sent elsewhere by mistake');
+  await link(nova, 'Search').click();
+  await nova.getByLabel(/^Search for/).filter({ visible: true }).fill('readers');
+  await nova.getByRole('link', { name: /Test Readers/ }).click();
+  await text(nova, 'Join to see posts and members.').waitFor();
+  assert.equal(await text(nova, 'Test: first page').count(), 0);
+  await button(nova, 'Join').click();
+  await text(nova, 'Test: first page').waitFor();
+});
+await step('invitation: accept one, and see the welcome and rules', async () => {
+  await wren.getByRole('link', { name: 'Kindreds (1)' }).click();
+  await wren.getByRole('heading', { name: 'Invitations' }).waitFor();
+  await text(wren, 'Invited by Otto Test').waitFor();
+  await button(wren, 'Accept').click();
+  await wren.getByRole('heading', { name: 'Invitations' }).waitFor({ state: 'detached' });
+  await wren.getByRole('link', { name: /Test River Circle/ }).filter({ visible: true }).first().click();
+  await text(wren, /Introduce yourself when you feel ready/).waitFor();
+  await wren.getByRole('tab', { name: 'About' }).click();
+  await text(wren, /Speak for yourself/).waitFor();
+  assert.equal(await wren.getByRole('tab', { name: 'Manage' }).count(), 0, 'members see no staff tools');
+});
+await step('kindred: create, customize, invite, and it stays hidden until invited', async () => {
+  await link(wren, 'Kindreds').click();
+  await button(wren, 'New kindred').click();
+  await wren.getByLabel('Name', { exact: true }).fill('Test Hearth');
+  assert.equal(await wren.getByLabel('How people join').inputValue(), 'invite', 'invite only is the default');
+  await button(wren, 'Create').click();
+  await wren.getByRole('heading', { name: 'Test Hearth' }).waitFor();
+  await wren.getByRole('tab', { name: 'Manage' }).click();
+  await wren.getByLabel('Title for the person who leads').fill('Gythia');
+  await wren.getByLabel('Color', { exact: true }).selectOption({ label: 'Heather' });
+  await button(wren, 'Save').click();
+  await text(wren, 'Saved.').waitFor();
+  await wren.getByRole('tab', { name: 'Members' }).click();
+  await text(wren, /@wren_test · Gythia/).waitFor();
+
+  await link(nova, 'Kindreds').click();
+  await text(nova, 'Test Hill Circle').waitFor();
+  assert.equal(await text(nova, 'Test Hearth').count(), 0);
+  await wren.getByRole('tab', { name: 'Manage' }).click();
+  await wren.getByLabel('Invite someone').fill('nova');
+  await button(wren, 'Invite').click();
+  await button(wren, 'Withdraw').waitFor();
+  await link(nova, 'Home').click();
+  await nova.getByRole('link', { name: 'Kindreds (1)' }).click();
+  await text(nova, 'Test Hearth').waitFor();
+});
+await step('approval: ask with a note, take it back, ask again', async () => {
+  await nova.getByRole('link', { name: /Test Hill Circle/ }).filter({ visible: true }).click();
+  await button(nova, 'Ask to join').click();
+  await nova.getByLabel(/A note for the people/).fill('Test note');
+  await button(nova, 'Send request').click();
+  await text(nova, /You.ve asked to join/).waitFor();
+  await button(nova, 'Cancel request').click();
+  await button(nova, 'Ask to join').waitFor();
+});
+await step('picture: choose, zoom, use, see it, and remove it', async () => {
+  await nova.getByRole('link', { name: /^You/ }).click();
+  await button(nova, 'Add a picture').click();
+  await nova.getByTestId('photo-file').setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+  await text(nova, /can.t be used/).waitFor();
+  await nova.getByTestId('photo-file').setInputFiles(process.env.PHOTO);
+  await nova.getByLabel('Zoom').fill('2');
+  await nova.getByLabel(/^Drag to move/).focus();
+  await nova.keyboard.press('ArrowRight');
+  await button(nova, 'Use this picture').click();
+  await button(nova, 'Change picture').waitFor();
+  await nova.waitForFunction(() => [...document.querySelectorAll('img')].some((i) => i.src.startsWith('blob:') && i.naturalWidth === 512));
+  await button(nova, 'Change picture').click();
+  await button(nova, 'Remove picture').click();
+  await button(nova, 'Add a picture').waitFor();
+});
+await step('tapping tabs over and over does not pile up hidden pages', async () => {
+  for (let i = 0; i < 12; i++) await link(nova, i % 2 ? 'Search' : 'Groups').click();
+  assert.ok(await nova.getByLabel(/^Search for/).count() <= 1);
+});
+await step('a ban lands mid-session: reason, appeal and account deletion only', async () => {
+  const { id } = await call('nova', 'GET', '/me');
+  await call('rowan', 'PUT', `/mod/users/${id}/ban`, { reason: 'Test ban', internalNote: 'hidden note' });
+  await link(nova, 'Home').click();
+  await text(nova, 'Your account is banned').waitFor();
+  await text(nova, 'Test ban').waitFor();
+  assert.equal(await text(nova, 'hidden note').count(), 0);
+  assert.equal(await nova.getByRole('navigation').count(), 0);
+  await button(nova, 'Delete account').click();
+  await nova.getByLabel('Type your handle to confirm').fill('novatest');
+  await button(nova, 'Delete account').click();
+  await nova.getByLabel('Test name').waitFor();
+});
+await step('copy link: opens the post after signing in, but only for people who may see it', async () => {
+  const p = await enter('wren');
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const post = p.getByRole('article').filter({ hasText: 'Test post for friends.' });
+  await post.getByRole('button', { name: 'Copy link' }).click();
+  await post.getByRole('button', { name: 'Link copied' }).waitFor();
+  const url = await p.evaluate(() => navigator.clipboard.readText());
+  assert.match(url, /^http:\/\/localhost:8081\/post\/[0-9a-f-]{36}$/);
+  for (const [who, sees] of [['tamsin', false], ['wren', true]]) { // Tamsin isn't the author's friend
+    const fresh = await (await browser.newContext()).newPage();
+    await fresh.goto(url);
+    await fresh.getByLabel('Test name').fill(who);
+    await button(fresh, 'Sign in').click();
+    await text(fresh, sees ? /help carry benches/ : 'Not available').waitFor();
+  }
+});
+await step('themes: switching changes the colors, sticks, and keeps you signed in', async () => {
+  const p = await enter('wren', { width: 1200, height: 800 });
+  await p.getByRole('heading', { name: 'Home' }).waitFor();
+  const color = () => p.getByRole('navigation').evaluate((n) => getComputedStyle(n).backgroundColor);
+  const seen = new Set([await color()]);
+  const ids = await p.getByRole('combobox', { name: 'Test theme' }).locator('option').evaluateAll((o) => o.map((x) => x.value));
+  assert.ok(ids.length > 1);
+  for (const id of ids.slice(1)) {
+    await Promise.all([p.waitForEvent('load'), p.getByRole('combobox', { name: 'Test theme' }).selectOption(id)]);
+    await p.getByRole('heading', { name: 'Home' }).waitFor();
+    seen.add(await color());
+  }
+  assert.equal(seen.size, ids.length);
+  await Promise.all([p.waitForEvent('load'), p.getByRole('combobox', { name: 'Light or dark' }).selectOption('dark')]);
+  await p.getByRole('heading', { name: 'Home' }).waitFor();
+  assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), 'dark');
+});
+await step('no sideways scrolling on a small phone, on any screen', async () => {
+  const p = await enter('wren', { width: 320, height: 640 });
+  const me = await call('wren', 'GET', '/me');
+  const post = (await call('wren', 'GET', '/feed')).items.find((i) => i.post).post;
+  const circle = (await call('wren', 'GET', '/groups?kind=circle&mine=1')).items[0];
+  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`]) {
+    await p.goto(`http://localhost:8081${path}`);
+    await p.waitForTimeout(700);
+    const wide = await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length);
+    assert.equal(wide, 0, path);
+  }
+});
+await browser.close();
+assert.deepEqual(problems, []);
+console.log('All good');

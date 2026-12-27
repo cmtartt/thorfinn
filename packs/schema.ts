@@ -1,0 +1,109 @@
+// The shape of a site pack: everything that makes one community's site its own.
+// Unknown keys are rejected, so a pack can't quietly "turn off" a safety feature.
+import { z } from 'zod';
+import { defaultMessages, type MessageKey } from './messages.ts';
+
+const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'use a six-digit hex color');
+const word = z.string().trim().min(1).max(60);
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const palette = z.strictObject({
+  background: color, surface: color, text: color, mutedText: color,
+  primary: color, onPrimary: color, danger: color, onDanger: color, border: color,
+  link: color,                              // links, and anything about groups
+  circle: color,                            // anything about circles
+  nav: color, onNav: color, navMuted: color, navActive: color, // the main menu
+  input: color, inputBorder: color, focus: color,              // boxes to type in
+}).superRefine((p, ctx) => {
+  const pairs = [
+    ['text', 'background'], ['text', 'surface'], ['mutedText', 'background'], ['mutedText', 'surface'],
+    ['onPrimary', 'primary'], ['onDanger', 'danger'], ['danger', 'background'], ['danger', 'surface'],
+    ['link', 'background'], ['link', 'surface'], ['circle', 'background'], ['circle', 'surface'],
+    ['onNav', 'nav'], ['navMuted', 'nav'], ['onNav', 'navActive'], ['text', 'input'], ['mutedText', 'input'],
+  ] as const;
+  // Edges and shapes need less than text does, but they must still be findable.
+  const shapes = [
+    ['inputBorder', 'background'], ['inputBorder', 'surface'], ['inputBorder', 'input'], ['focus', 'background'], ['focus', 'surface'], ['primary', 'background'], ['primary', 'surface'],
+  ] as const;
+  for (const [least, list] of [[4.5, pairs], [3, shapes]] as const) {
+    for (const [fg, bg] of list) {
+      const ratio = contrast(p[fg], p[bg]);
+      if (ratio < least) ctx.addIssue({ code: 'custom', path: [fg], message: `too faint on ${bg}: ${ratio.toFixed(1)}:1, needs ${least}:1` });
+    }
+  }
+});
+
+export const lookSchema = z.strictObject({
+  light: palette,
+  dark: palette,
+  fonts: z.strictObject({ heading: word, body: word }),
+  cornerRadius: z.number().min(0).max(32),
+  spacingUnit: z.number().min(2).max(12),
+  // Colors a circle's leaders can pick from. A fixed set keeps every page readable.
+  accents: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,20}$/), label: word, light: color, dark: color })).min(1).max(12),
+}).superRefine((look, ctx) => {
+  look.accents.forEach((a, i) => {
+    for (const mode of ['light', 'dark'] as const) {
+      const ratio = contrast(a[mode], look[mode].surface);
+      if (ratio < 4.5) ctx.addIssue({ code: 'custom', path: ['accents', i, mode], message: `too faint: ${ratio.toFixed(1)}:1, needs 4.5:1` });
+    }
+  });
+});
+
+export const sitePackSchema = z.strictObject({
+  identity: z.strictObject({
+    name: word,
+    shortName: z.string().trim().min(1).max(12),
+    webOrigin: z.url().refine((u) => new URL(u).origin === u, 'origin only, with no path or trailing slash'),
+    emailSender: z.email(),
+    logo: z.string().min(1),
+  }),
+  look: lookSchema,
+  // Code always says group, moderator, post. Only these labels reach a screen.
+  words: z.strictObject({
+    group: word, groups: word, member: word, members: word,
+    groupOwner: word, groupModerator: word, circle: word, circles: word, circleOwner: word, circleModerator: word, siteModerator: word, siteAdmin: word,
+    post: word, posts: word, comment: word, comments: word,
+    friend: word, friends: word, follow: word, following: word, followers: word,
+    block: word, mute: word, report: word, feed: word,
+  }),
+  // Optional replacements for the app's standard sentences; see messages.ts.
+  messages: z.partialRecord(z.enum(Object.keys(defaultMessages) as [MessageKey, ...MessageKey[]]), z.string().min(1).max(500)),
+  content: z.strictObject({
+    welcome: z.string().min(1).max(2000),
+    guidelines: z.array(z.string().min(1).max(500)).min(1),
+    reportReasons: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,40}$/), label: word })).min(1),
+    privacyNote: z.string().min(1).max(10_000),
+    officialAccountHandle: z.string().regex(/^[A-Za-z0-9_]{3,30}$/),
+    appealContact: z.email(),
+    starterGroups: z.array(z.strictObject({ name: word, description: z.string().max(2000) })),
+  }),
+  settings: z.strictObject({
+    // The platform has no protections designed for minors, so packs can't go lower.
+    minimumAge: z.int().min(18).max(99),
+    inviteOnly: z.boolean(),
+    inviteValidDays: z.int().min(1).max(90),
+    features: z.strictObject({ groups: z.boolean(), circles: z.boolean(), comments: z.boolean() }),
+    limits: z.strictObject({
+      bio: z.int().min(1).max(1000),
+      post: z.int().min(1).max(5000),
+      comment: z.int().min(1).max(2000),
+    }),
+  }),
+});
+
+export type SitePack = z.infer<typeof sitePackSchema>;
+
+/** A swappable look: colors, fonts, corners and spacing, and nothing else. */
+export interface Theme { id: string; label: string; look: z.infer<typeof lookSchema> }
