@@ -21,7 +21,7 @@ const sizes = {
   title: { fontSize: 26, lineHeight: 32, fontWeight: '700' }, heading: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
   body: { fontSize: 16, lineHeight: 24 }, strong: { fontSize: 16, lineHeight: 24, fontWeight: '600' }, small: { fontSize: 14, lineHeight: 20 },
 } satisfies Record<string, TextStyle>;
-export type Tone = 'text' | 'mutedText' | 'primary' | 'onPrimary' | 'danger' | 'onDanger' | 'link' | 'circle' | 'onNav' | 'navMuted' | 'surface';
+export type Tone = 'text' | 'mutedText' | 'primary' | 'onPrimary' | 'danger' | 'onDanger' | 'link' | 'circle' | 'nav' | 'onNav' | 'navMuted' | 'surface';
 
 /** All text goes through here, so the member's text size applies everywhere. `maxScale` is for spots that can't grow. */
 export function Txt({ kind = 'body', tone = 'text', style, children, maxScale = 9, ...rest }:

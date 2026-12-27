@@ -80,7 +80,7 @@ function Shell() {
   );
 }
 const Badge = ({ n }: { n: number }) => (
-  <View style={{ position: 'absolute', top: -6, left: 14, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: useColors().primary }}>
-    <Txt kind="strong" tone="onPrimary" maxScale={1} style={{ fontSize: 12, lineHeight: 16 }}>{n > 9 ? '9+' : String(n)}</Txt>
+  <View style={{ position: 'absolute', top: -6, left: 14, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: useColors().onNav }}>
+    <Txt kind="strong" tone="nav" maxScale={1} style={{ fontSize: 12, lineHeight: 16 }}>{n > 9 ? '9+' : String(n)}</Txt>
   </View>
 );
