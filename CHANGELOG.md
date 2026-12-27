@@ -1,0 +1,39 @@
+# Changelog
+
+Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1 to 8 were sent before zips were numbered.
+
+**Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
+
+## rc-9 (2026-12-27)
+- Copy link button on every post
+- Numbered zips and this changelog
+- To update: from rc-7 or rc-8, just replace the files. From rc-6, reinstall. From anything older, reinstall and migrate.
+
+## rc-8 (2026-12-27)
+- Tweed jacket and Pipe tobacco themes
+
+## rc-7 (2026-12-27)
+- Themes are separate files, with a live switcher in the test build
+- Birch and woad, Moss and stone, and Red clay themes
+
+## rc-6 (2026-12-27)
+- Kindreds, with three ways to join and their own settings
+- Tabs for Search, Groups and Kindreds; friends and requests moved to You
+- Profile pictures; search by handle or display name
+- Post visibility as a dropdown, clearer text boxes, earth-tone colors, new working title
+- To update: reinstall and migrate
+
+## rc-5 (2026-12-27)
+- First web screens: joining, feed, posting, comments, profiles, people, reporting and settings
+
+## rc-4 (2026-12-27)
+- Guidelines on AI content and folkism
+
+## rc-3 (2026-12-27)
+- Groups, posts, comments, the feed, reports and moderator tools on the server
+
+## rc-2 (2026-12-25)
+- Runs as an always-on server for EC2 instead of Lambda
+
+## rc-1 (2026-12-25)
+- Accounts, invites, bans, friends, follows, blocks, mutes, account deletion, the visibility check and site packs
