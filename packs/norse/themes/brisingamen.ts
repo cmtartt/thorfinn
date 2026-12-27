@@ -3,10 +3,10 @@ import type { Theme } from '../../schema.ts';
 // Freyja's necklace: gold and amber, set with garnet and brick.
 const theme: Theme = { id: 'brisingamen', label: 'Brisingamen', look: {
   light: {
-    background: '#f0d07a', surface: '#fae7b0', text: '#2e1606', mutedText: '#61390f',
+    background: '#fdeb9e', surface: '#fff6cf', text: '#2e1606', mutedText: '#61390f',
     primary: '#8c1a20', onPrimary: '#fff3d2', danger: '#9f1208', onDanger: '#fff3d2',
-    border: '#c9973a', link: '#7f2f14', circle: '#6b4300', nav: '#7a2c1b',
-    onNav: '#ffe9ae', navMuted: '#f1c37c', navActive: '#9a4029', input: '#fffaea',
+    border: '#dfb550', link: '#7f2f14', circle: '#6b4300', nav: '#7a2c1b',
+    onNav: '#ffe9ae', navMuted: '#f1c37c', navActive: '#9a4029', input: '#fffdf4',
     inputBorder: '#85683a', focus: '#8c1a20',
   },
   dark: {

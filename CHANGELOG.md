@@ -4,6 +4,10 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-12 (2026-12-27)
+- Brisingamen's light version is a lighter, brighter yellow
+- To update: from rc-11, copy the `packs/norse/themes` folder and reload. From older versions, see the notes below.
+
 ## rc-11 (2026-12-27)
 - Brisingamen theme: gold and yellow with garnet red and brick
 - The count on You and Kindreds stands out in every theme
