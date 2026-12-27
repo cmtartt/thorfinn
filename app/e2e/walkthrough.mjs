@@ -116,7 +116,7 @@ await step('report: sent, and it reaches the moderators', async () => {
   await text(wren, /A moderator will look/).waitFor();
   await wren.keyboard.press('Escape');
   await text(wren, /A moderator will look/).waitFor({ state: 'detached' });
-  assert.equal((await call('rowan', 'GET', '/mod/reports')).items.length, 1);
+  assert.ok((await call('rowan', 'GET', '/mod/reports')).items.some((r) => r.reason === 'spam'));
 });
 await step('block: they vanish from the feed, and can be unblocked in Settings', async () => {
   await link(wren, 'Marlow Test').first().click();
@@ -225,6 +225,92 @@ await step('picture: choose, zoom, use, see it, and remove it', async () => {
   await button(nova, 'Remove picture').click();
   await button(nova, 'Add a picture').waitFor();
 });
+let rowan;
+await step('moderation: see a report made twice, remove the post, ban, and close it', async () => {
+  rowan = await enter('rowan', { width: 1200, height: 900 });
+  await rowan.getByRole('link', { name: 'Moderation (3)' }).click();
+  await text(rowan, 'Reported 2 times').waitFor();
+  await rowan.getByRole('link', { name: /Reported 2 times/ }).click();
+  await text(rowan, /Pretend this one breaks the rules/).waitFor();
+  await text(rowan, 'Test report. Please take a look.').waitFor();
+  await rowan.getByRole('link', { name: /Imogen Test/ }).waitFor();
+  await button(rowan, 'Remove post').click();
+  assert.ok(await button(rowan, 'Delete').isDisabled(), 'a reason is required');
+  await rowan.getByLabel('Reason, for the log').fill('Test: rule 2');
+  await button(rowan, 'Delete').click();
+  await text(rowan, 'No longer on the site.').waitFor();
+  await button(rowan, 'Ban from the site').click();
+  await rowan.getByLabel('Reason they\u2019ll see').fill('Test: banned');
+  await rowan.getByLabel(/Private note/).fill('Test: private');
+  await button(rowan, 'Ban').click();
+  await text(rowan, 'Banned').waitFor();
+  await button(rowan, 'Action taken').click();
+  await rowan.getByRole('link', { name: 'Moderation (2)' }).waitFor();
+  assert.equal(await text(rowan, 'Reported 2 times').count(), 0);
+  assert.equal((await call('marlow', 'GET', '/me')).error, 'banned');
+});
+await step('moderation: find a banned person, read their history, and let them back in', async () => {
+  await rowan.getByRole('tab', { name: 'People' }).click();
+  await rowan.getByRole('combobox', { name: 'Show' }).selectOption('banned');
+  await rowan.getByRole('link', { name: /Marlow Test/ }).click();
+  await text(rowan, 'Test: private').waitFor();
+  await button(rowan, 'Lift site ban').click();
+  await button(rowan, 'Lift site ban').last().click();
+  await button(rowan, 'Ban from the site').waitFor();
+  await text(rowan, /Lifted/).waitFor();
+  assert.equal((await call('marlow', 'GET', '/me')).handle, 'marlow_test');
+});
+await step('moderation: an invite made here really lets someone in, and shows as used', async () => {
+  await button(rowan, 'Back').click();
+  await rowan.getByRole('tab', { name: 'Invites' }).click();
+  await button(rowan, 'Create an invite').click();
+  const code = await rowan.locator('#invite-code').textContent();
+  const joined = await call('newbie', 'POST', '/signup', { handle: 'newbie_test', displayName: 'Newbie Test', confirmsMinimumAge: true, inviteCode: code });
+  assert.ok(joined.id);
+  await rowan.getByRole('tab', { name: 'Log' }).click();
+  await text(rowan, /@rowan_test banned @marlow_test/).waitFor();
+  await text(rowan, 'Test: rule 2').waitFor();
+  await rowan.getByRole('tab', { name: 'Invites' }).click();
+  await text(rowan, 'Used by @newbie_test').waitFor();
+});
+await step('admin: make a moderator, whose phone then shows the tools, within limits', async () => {
+  await rowan.getByRole('tab', { name: 'People' }).click();
+  await rowan.getByLabel(/^Find anyone/).fill('tamsin');
+  await rowan.getByRole('link', { name: /Tamsin Test/ }).click();
+  await rowan.getByRole('combobox', { name: 'Role' }).selectOption('moderator');
+  await text(rowan, /see every report/).waitFor();
+  await button(rowan, 'Change role').click();
+  await text(rowan, /@tamsin_test · Site moderator/).waitFor();
+  const tamsin = await enter('tamsin');
+  await tamsin.getByRole('link', { name: /^You/ }).click();
+  await tamsin.getByRole('button', { name: /^Moderation/ }).click();
+  await tamsin.getByRole('tab', { name: 'Team' }).click();
+  await tamsin.getByRole('link', { name: /Rowan Test/ }).click();
+  await text(tamsin, 'Never banned.').waitFor();
+  assert.equal(await button(tamsin, 'Ban from the site').count(), 0, 'moderators cannot act on admins');
+  assert.equal(await tamsin.getByRole('combobox', { name: 'Role' }).count(), 0);
+});
+await step('members see no trace of moderation', async () => {
+  await wren.goto('http://localhost:8081/moderate');
+  await text(wren, 'Not available').waitFor();
+  assert.equal(await wren.getByRole('link', { name: /Moderation/ }).count(), 0);
+  await link(wren, 'Home').click();
+  await text(wren, /helped you most/).waitFor();
+  assert.equal(await text(wren, /Pretend this one breaks/).count(), 0);
+  await wren.getByRole('article').filter({ hasText: /helped you most/, visible: true }).getByRole('button', { name: 'More actions' }).click();
+  assert.equal(await button(wren, 'Remove as moderator').count(), 0);
+  await button(wren, 'Cancel').click();
+});
+await step('moderators can remove a post straight from the feed', async () => {
+  const { id } = await call('marlow', 'POST', '/posts', { body: 'Test: remove me', audience: 'everyone' });
+  await rowan.goto(`http://localhost:8081/post/${id}`);
+  await button(rowan, 'More actions').first().click();
+  await button(rowan, 'Remove as moderator').click();
+  await rowan.getByLabel('Reason, for the log').fill('Test');
+  await button(rowan, 'Delete').click();
+  await rowan.getByRole('heading', { name: 'Home' }).waitFor();
+  assert.equal((await call('wren', 'GET', `/posts/${id}`)).error, 'not_found');
+});
 await step('tapping tabs over and over does not pile up hidden pages', async () => {
   for (let i = 0; i < 12; i++) await link(nova, i % 2 ? 'Search' : 'Groups').click();
   assert.ok(await nova.getByLabel(/^Search for/).count() <= 1);
@@ -232,7 +318,7 @@ await step('tapping tabs over and over does not pile up hidden pages', async () 
 await step('a ban lands mid-session: reason, appeal and account deletion only', async () => {
   const { id } = await call('nova', 'GET', '/me');
   await call('rowan', 'PUT', `/mod/users/${id}/ban`, { reason: 'Test ban', internalNote: 'hidden note' });
-  await link(nova, 'Home').click();
+  await link(nova, 'Home').click({ timeout: 2000 }).catch(() => {}); // the page may notice the ban first
   await text(nova, 'Your account is banned').waitFor();
   await text(nova, 'Test ban').waitFor();
   assert.equal(await text(nova, 'hidden note').count(), 0);
@@ -286,11 +372,19 @@ for (const size of ['standard', 'largest']) await step(`no sideways scrolling on
   const me = await call('wren', 'GET', '/me');
   const post = (await call('wren', 'GET', '/feed')).items.find((i) => i.post).post;
   const circle = (await call('wren', 'GET', '/groups?kind=circle&mine=1')).items[0];
+  const report = (await call('rowan', 'GET', '/mod/reports')).items[0];
   for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`]) {
     await p.goto(`http://localhost:8081${path}`);
     await p.waitForTimeout(700);
     const wide = await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length);
     assert.equal(wide, 0, path);
+  }
+  const staff = await enter('rowan', { width: 320, height: 640 });
+  await staff.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);
+  for (const path of ['/moderate', `/moderate/report/${report.id}`, `/moderate/person/${post.author.id}`]) {
+    await staff.goto(`http://localhost:8081${path}`);
+    await staff.waitForTimeout(700);
+    assert.equal(await staff.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length), 0, path);
   }
 });
 await browser.close();

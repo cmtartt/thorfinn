@@ -1,0 +1,86 @@
+// Pieces the moderation screens share.
+import { useEffect, useState } from 'react';
+import { Image, Platform, View } from 'react-native';
+import pack from '@site-pack';
+import { api, loadPicture, type Role, type StaffPerson, type Target } from '../lib/api.ts';
+import { useAction } from '../lib/data.ts';
+import { useMe } from '../lib/session.tsx';
+import { t, words } from '../lib/text.ts';
+import { Button, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt } from './kit.tsx';
+
+export const targetName = (type: Target) => t(`target_${type}`);
+export const reasonName = (id: string) => pack.content.reportReasons.find((r) => r.id === id)?.label ?? id;
+export const roleName = (role: Role) => ({ member: words.member, moderator: words.siteModerator, admin: words.siteAdmin })[role];
+
+/** Removing anything as site staff needs a reason, which goes in the log. */
+export function RemoveSheet({ path, onClose, onDone }: { path: string; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState('');
+  const { busy, error, run } = useAction();
+  return (
+    <Sheet title={t('remove_title')} onClose={onClose}>
+      <Txt>{t('remove_body')}</Txt>
+      <Field label={t('remove_reason')} value={reason} onChangeText={setReason} multiline maxLength={1000} />
+      <Problem error={error} />
+      <Row style={{ justifyContent: 'flex-end' }}><Button label={t('cancel')} onPress={onClose} />
+        <Button kind="danger" icon="delete-outline" label={t('delete')} disabled={!reason.trim()} busy={busy} onPress={async () => { if (await run(() => api('POST', path, { reason }))) onDone(); }} /></Row>
+    </Sheet>
+  );
+}
+
+/** Ban, or lift a ban. Hidden where the viewer couldn't use it. */
+export function BanButton({ person, onDone }: { person: Pick<StaffPerson, 'id' | 'displayName' | 'role' | 'banned'>; onDone: () => void }) {
+  const me = useMe();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const { busy, error, run, clear } = useAction();
+  if (person.id === me.id || (person.role !== 'member' && me.role !== 'admin')) return null;
+  const path = `/mod/users/${person.id}/ban`;
+  const close = () => { setOpen(false); clear(); };
+  const act = async (work: () => Promise<unknown>) => { if (await run(work)) { setOpen(false); setReason(''); setNote(''); onDone(); } };
+  return (
+    <>
+      <Button icon={person.banned ? 'lock-open' : 'block'} label={t(person.banned ? 'site_unban' : 'site_ban')} onPress={() => setOpen(true)} />
+      {open && person.banned ? <Confirm title={t('site_unban_title', { name: person.displayName })} body={t('site_unban_body')} action={t('site_unban')} busy={busy} error={error} onClose={close} onYes={() => act(() => api('DELETE', path))} /> : null}
+      {open && !person.banned ? (
+        <Sheet title={t('site_ban_title', { name: person.displayName })} onClose={close}>
+          <Txt>{t('site_ban_body')}</Txt>
+          <Field label={t('site_ban_reason')} value={reason} onChangeText={setReason} multiline maxLength={1000} />
+          <Field label={t('site_ban_note')} value={note} onChangeText={setNote} multiline maxLength={2000} />
+          <Problem error={error} />
+          <Row style={{ justifyContent: 'flex-end' }}><Button label={t('cancel')} onPress={close} />
+            <Button kind="danger" icon="block" label={t('ban')} disabled={!reason.trim()} busy={busy} onPress={() => act(() => api('PUT', path, { reason, internalNote: note }))} /></Row>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
+/** For admins: change someone's role, after saying what it means. */
+export function RolePicker({ person, onDone }: { person: StaffPerson; onDone: () => void }) {
+  const me = useMe();
+  const [to, setTo] = useState<Role | null>(null);
+  const { busy, error, run, clear } = useAction();
+  if (me.role !== 'admin' || person.id === me.id || person.banned) return null;
+  const close = () => { setTo(null); clear(); };
+  return (
+    <>
+      <Dropdown label={t('role')} value={person.role} onChange={(r) => { if (r !== person.role) setTo(r); }} options={(['member', 'moderator', 'admin'] as const).map((r) => [r, roleName(r)])} />
+      {to ? <Confirm title={t('role_change_title', { name: person.displayName })} body={t(`role_${to}_body`)} action={t('role_change_action')} busy={busy} error={error} onClose={close}
+        onYes={async () => { if (await run(() => api('PATCH', `/admin/users/${person.id}/role`, { role: to }))) { setTo(null); onDone(); } }} /> : null}
+    </>
+  );
+}
+
+export function ReportedPicture({ id }: { id: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => { let current = true; void loadPicture(id).then((u) => { if (current) setUrl(u); }); return () => { current = false; }; }, [id]);
+  return url ? <Image source={{ uri: url }} alt="" style={{ width: 160, height: 160, borderRadius: 80 }} /> : null;
+}
+
+export function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  if (Platform.OS !== 'web') return null;
+  return <Button icon={done ? 'check' : 'content-copy'} label={t(done ? 'code_copied' : 'copy_code')} onPress={() => { navigator.clipboard.writeText(text).then(() => setDone(true), () => {}); }} />;
+}
+export const Mark = ({ children }: { children: string }) => <Txt kind="small" tone="danger" style={{ fontWeight: '700' }}>{children}</Txt>;

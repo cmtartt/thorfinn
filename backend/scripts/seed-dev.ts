@@ -54,5 +54,10 @@ await call('marlow', 'POST', `/posts/${talk.id}/comments`, { body: 'Meeting peop
 await call('otto', 'POST', '/posts', { body: 'Test post for friends. Anyone free to help carry benches on Saturday?', audience: 'friends' });
 await call('marlow', 'POST', '/posts', { body: 'Test post with a link.', linkUrl: 'https://www.gutenberg.org/', audience: 'everyone' });
 await call('tamsin', 'POST', '/posts', { body: `Test post, a long one. ${'The path goes on past the river and into the trees, and nobody was in a hurry to turn back. '.repeat(12)}`, audience: 'everyone' });
+const bad = await call('marlow', 'POST', '/posts', { body: 'Test post. Pretend this one breaks the rules, so there is something to moderate.', audience: 'everyone' });
+const reasons = pack.content.reportReasons.map((r) => r.id);
+await call('felix', 'POST', '/reports', { targetType: 'post', targetId: bad.id, reason: reasons[0], note: 'Test report. Please take a look.' });
+await call('imogen', 'POST', '/reports', { targetType: 'post', targetId: bad.id, reason: reasons[1] });
+await call('tamsin', 'POST', '/reports', { targetType: 'user', targetId: ids.felix, reason: reasons.at(-1), note: 'Test report about a profile.' });
 console.log(`Added ${people.length} test members`);
 await db.end();

@@ -28,6 +28,7 @@ export default function You() {
       {me.bio ? <Txt>{me.bio}</Txt> : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <Button icon="photo-camera" label={t(me.avatarId ? 'photo_change' : 'photo_add')} onPress={() => setPhoto(true)} />
+        {me.role !== 'member' ? <Button icon="gavel" label={me.waiting.reports ? `${t('nav_moderate')} (${me.waiting.reports})` : t('nav_moderate')} onPress={() => router.navigate('/moderate')} /> : null}
         <Button icon="edit" label={t('edit_profile')} onPress={() => router.navigate('/settings')} />
       </Row>
       <Segments label={t('nav_you')} value={tab} onChange={setTab} options={[

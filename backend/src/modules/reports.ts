@@ -49,17 +49,22 @@ export function reports({ db, pack }: Deps): Router {
   // Nobody handles, or is shown, a report about themselves.
   const notMine = 'r.about_user_id is distinct from $1';
 
-  // The list shows no content. Open reports come oldest first, so none is forgotten.
+  // The list shows no content. Open reports come oldest first, so none is forgotten, and several
+  // reports of the same thing show once, with a count.
   router.get('/mod/reports', async (req, res) => {
     const status = parse(z.enum(['open', 'actioned', 'dismissed']).default('open'), req.query.status);
     const [order, compare] = status === 'open' ? ['asc', '>'] : ['desc', '<'];
     const cursor = readCursor(req, status === 'open' ? 'oldest' : 'newest');
     const { rows } = await db.query(
-      `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar, r.created_at::text as cursor_at, r.id as cursor_id
+      `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar,
+              (select count(*)::int from reports s where s.target_type = r.target_type and s.target_id = r.target_id and s.status = r.status) as times, r.created_at::text as cursor_at, r.id as cursor_id
        from reports r left join users a on a.id = r.about_user_id
-       where r.status = $2 and ${notMine} and (r.created_at, r.id) ${compare} ($3::timestamptz, $4::uuid)
+       where r.status = $2 and ${notMine}
+         and (r.status <> 'open' or not exists (select 1 from reports s where s.status = 'open' and s.target_type = r.target_type
+              and s.target_id = r.target_id and (s.created_at, s.id) < (r.created_at, r.id)))
+         and (r.created_at, r.id) ${compare} ($3::timestamptz, $4::uuid)
        order by r.created_at ${order}, r.id ${order} limit $5`, [viewerOf(res).id, status, cursor.at, cursor.id, PAGE_FETCH]);
-    res.json(page(rows, summary));
+    res.json(page(rows, (r) => ({ ...summary(r), times: r.times })));
   });
   const summary = (r: Record<string, unknown>) => ({
     id: r.id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target_id, createdAt: r.created_at,
@@ -75,25 +80,45 @@ export function reports({ db, pack }: Deps): Router {
         `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar, p.id as p_id, p.handle as p_handle, p.display_name as p_name, p.avatar_id as p_avatar
          from reports r left join users a on a.id = r.about_user_id join users p on p.id = r.reporter_id
          where r.id = $2 and ${notMine}`, [me, id]);
-      if (!rows[0]) throw notFound();
-      await writeLog(q, { actor: me, action: 'report_view', targetType: 'report', target: id });
-      return rows[0];
+      const row = rows[0];
+      if (!row) throw notFound();
+      // One entry an hour is record enough; refreshing the page shouldn't bury the log.
+      const seen = await q.query(
+        `select 1 from moderation_log where actor_id = $1 and action = 'report_view' and target_id = $2 and created_at > now() - interval '1 hour'`, [me, id]);
+      if (!seen.rowCount) await writeLog(q, { actor: me, action: 'report_view', targetType: 'report', target: id });
+      const others = await q.query(
+        `select r.id, r.reason, r.note, r.created_at, p.id as p_id, p.handle, p.display_name, p.avatar_id from reports r join users p on p.id = r.reporter_id
+         where r.target_type = $1 and r.target_id = $2 and r.status = $3 and r.id <> $4 and r.about_user_id is distinct from $5 order by r.created_at limit 50`, [row.target_type, row.target_id, row.status, id, me]);
+      const live = await q.query<{ live: boolean }>(
+        row.target_type === 'user' ? 'select deleted_at is null as live from users where id = $1'
+          : row.target_type === 'group' ? 'select deleted_at is null as live from groups where id = $1'
+          : `select deleted_at is null and removed_at is null as live from ${row.target_type === 'post' ? 'posts' : 'comments'} where id = $1`, [row.target_id]);
+      const about = await q.query(
+        `select role, deleted_at is not null as deleted, not is_active(id) and deleted_at is null as banned from users where id = $1`, [row.about_user_id]);
+      return { ...row, others: others.rows, live: live.rows[0]?.live ?? false, standing: about.rows[0] ?? null };
     });
     res.json({
       ...summary(report), note: report.note, content: report.snapshot, handledAt: report.handled_at,
+      stillThere: report.live,
+      aboutStanding: report.standing && { role: report.standing.role, banned: report.standing.banned, deleted: report.standing.deleted },
+      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: person({ ...o, id: o.p_id }) })),
       reporter: person({ id: report.p_id, handle: report.p_handle, display_name: report.p_name, avatar_id: report.p_avatar }),
     });
   });
 
+  // Closes every open report about the same thing: one decision answers them all.
   router.patch('/mod/reports/:id', async (req, res) => {
     const { status } = parse(z.strictObject({ status: z.enum(['actioned', 'dismissed']) }), req.body);
     const me = viewerOf(res).id;
     const id = idParam(req);
     await tx(db, async (q) => {
-      const { rows } = await q.query<{ status: string }>(`select r.status from reports r where r.id = $2 and ${notMine} for update`, [me, id]);
+      const { rows } = await q.query<{ status: string; target_type: string; target_id: string }>(
+        `select r.status, r.target_type, r.target_id from reports r where r.id = $2 and ${notMine} for update`, [me, id]);
       if (!rows[0]) throw notFound();
       if (rows[0].status !== 'open') throw new ApiError(409, 'already_handled');
-      await q.query('update reports set status = $2, handled_by = $3, handled_at = now() where id = $1', [id, status, me]);
+      await q.query(
+        `update reports set status = $3, handled_by = $4, handled_at = now() where target_type = $1 and target_id = $2 and status = 'open' and about_user_id is distinct from $4`,
+        [rows[0].target_type, rows[0].target_id, status, me]);
       await writeLog(q, { actor: me, action: `report_${status}`, targetType: 'report', target: id });
     });
     res.status(204).end();

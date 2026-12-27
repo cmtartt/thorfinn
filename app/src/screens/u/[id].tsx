@@ -15,6 +15,8 @@ export default function ProfileScreen() {
 }
 
 function Someone({ id }: { id: string }) {
+  const me = useMe();
+  const router = useRouter();
   const { data: p, error, reload } = useLoad<Profile>(`/users/${id}`);
   if (error) return <Screen><Empty title={t('not_found_title')} body={t('not_found')} /></Screen>;
   if (!p) return <Screen><Loading /></Screen>;
@@ -29,6 +31,7 @@ function Someone({ id }: { id: string }) {
         </View>
       </Row>
       {p.bio ? <Txt selectable>{p.bio}</Txt> : null}
+      {me.role !== 'member' ? <Row><Button icon="gavel" label={t('moderate_person')} onPress={() => router.push({ pathname: '/moderate/person/[id]', params: { id } })} /></Row> : null}
       {p.relationship ? <Relationship p={p} reload={reload} /> : null}
       <Txt kind="heading">{words.posts}</Txt><PostsBy path={`/users/${id}/posts`} empty={t('no_posts')} />
     </Screen>

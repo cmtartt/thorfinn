@@ -44,14 +44,16 @@ function Shell() {
     { href: '/', label: words.feed, icon: 'home' }, { href: '/search', label: t('nav_search'), icon: 'search' },
     ...(features.groups ? [{ href: '/groups' as const, label: words.groups, icon: 'groups' as const }] : []),
     ...(features.circles ? [{ href: '/circles' as const, label: words.circles, icon: 'local-fire-department' as const, count: me.waiting.groupInvites }] : []),
-    { href: '/you', label: t('nav_you'), icon: 'person', count: me.waiting.friendRequests },
+    // A phone's menu has no room for one more, so there staff find it on their You page.
+    { href: '/you', label: t('nav_you'), icon: 'person', count: me.waiting.friendRequests + (wide ? 0 : me.waiting.reports) },
     { href: '/settings', label: t('nav_settings'), icon: 'settings' },
+    ...(wide && me.role !== 'member' ? [{ href: '/moderate' as const, label: t('nav_moderate'), icon: 'gavel' as const, count: me.waiting.reports }] : []),
   ];
   const nav = (
     <View role="navigation" style={wide ? { width: 240, padding: space.l, gap: space.xs, backgroundColor: c.nav } : { flexDirection: 'row', backgroundColor: c.nav }}>
       {wide ? <Txt kind="heading" tone="onNav" style={{ padding: space.m, paddingBottom: space.l }}>{pack.identity.name}</Txt> : null}
       {items.map(({ href, label, icon, count }) => {
-        const on = path === href;
+        const on = path === href || (href === '/moderate' && path.startsWith('/moderate/'));
         const tone = on ? 'onNav' : 'navMuted';
         return (
           <Link key={label} href={href} asChild>

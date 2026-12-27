@@ -16,13 +16,13 @@ export default function PostScreen() {
     <Screen>
       <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
       {error ? <Empty title={t('not_found_title')} body={t('not_found')} /> : !post ? <Loading /> : (
-        <><PostView post={post} full onGone={back} />{pack.settings.features.comments ? <Comments id={id} /> : null}</>
+        <><PostView post={post} full onGone={back} />{pack.settings.features.comments ? <Comments id={id} group={post.group} /> : null}</>
       )}
     </Screen>
   );
 }
 
-function Comments({ id }: { id: string }) {
+function Comments({ id, group }: { id: string; group: Post['group'] }) {
   const { items, next, error, busy, more, reload, drop, add } = useList<Comment>(`/posts/${id}/comments`);
   const [body, setBody] = useState('');
   const send = useAction();
@@ -38,7 +38,7 @@ function Comments({ id }: { id: string }) {
       <Rule />
       <Problem error={error} retry={reload} />
       {items === null ? (error ? null : <Loading />) : items.length === 0 ? <Txt tone="mutedText">{t('no_comments')}</Txt>
-        : <View>{items.map((c) => <CommentView key={c.id} comment={c} onGone={() => drop(c.id)} />)}</View>}
+        : <View>{items.map((c) => <CommentView key={c.id} comment={c} group={group} onGone={() => drop(c.id)} />)}</View>}
       {next ? <Button label={t('load_more')} busy={busy} onPress={more} /> : null}
       <Field label={t('comment_prompt')} multiline value={body} onChangeText={setBody} maxLength={pack.settings.limits.comment} />
       <Problem error={send.error} />

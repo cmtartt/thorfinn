@@ -1,0 +1,91 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { api, type Report } from '../../../lib/api.ts';
+import { useAction, useBack, useLoad } from '../../../lib/data.ts';
+import { useMe, useSession } from '../../../lib/session.tsx';
+import { t, when } from '../../../lib/text.ts';
+import { Button, Empty, Loading, Problem, Row, Rule, Screen, space, Txt, useColors, useRadius } from '../../../ui/kit.tsx';
+import { BanButton, Mark, reasonName, RemoveSheet, ReportedPicture, targetName } from '../../../ui/moderation.tsx';
+import { PersonRow } from '../../../ui/people.tsx';
+
+export default function ReportScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useMe();
+  const { data: r, error, reload } = useLoad<Report>(`/mod/reports/${id}`);
+  const back = useBack('/moderate');
+  const router = useRouter();
+  const { quietRefresh } = useSession();
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [did, setDid] = useState(false);
+  const act = useAction();
+  if (me.role === 'member' || error) return <Screen><Empty title={t('not_found_title')} body={t('not_found')} /></Screen>;
+  if (!r) return <Screen><Loading /></Screen>;
+  const what = targetName(r.targetType);
+  const done = () => { setRemoving(null); setDid(true); void reload(); };
+  const close = async (status: 'actioned' | 'dismissed') => { if (await act.run(() => api('PATCH', `/mod/reports/${id}`, { status }))) { quietRefresh(); router.replace('/moderate'); } };
+  const standing = r.aboutStanding;
+  // Only admins act on other staff.
+  const allowed = !standing || standing.role === 'member' || me.role === 'admin';
+  const picture = typeof r.content.avatarId === 'string' ? r.content.avatarId : null;
+  return (
+    <Screen>
+      <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
+      <View><Txt kind="title">{reasonName(r.reason)}</Txt><Txt tone="mutedText">{`${t('report_heading', { what: what.toLowerCase() })} \u00b7 ${when(r.createdAt)}`}</Txt></View>
+      <Content r={r} picture={picture} />
+      {r.about ? (
+        <View>
+          <PersonRow person={r.about} note={standing?.deleted ? t('deleted_mark') : undefined}>
+            {standing?.banned ? <Mark>{t('banned_mark')}</Mark> : null}
+            {standing && !standing.deleted ? <Button label={t('moderate_person')} onPress={() => router.push({ pathname: '/moderate/person/[id]', params: { id: r.about!.id } })} /> : null}
+          </PersonRow>
+        </View>
+      ) : null}
+      {allowed ? (
+        <Row style={{ flexWrap: 'wrap' }}>
+          {r.targetType !== 'user' && r.stillThere ? <Button icon="delete-outline" label={t('remove_it', { what: what.toLowerCase() })} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/remove`)} /> : null}
+          {r.targetType === 'user' && r.stillThere && picture && r.about?.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(`/mod/users/${r.targetId}/avatar/remove`)} /> : null}
+          {r.about && standing && !standing.deleted ? <BanButton person={{ ...r.about, role: standing.role, banned: standing.banned }} onDone={done} /> : null}
+        </Row>
+      ) : <Txt tone="mutedText">{t('error_admins_only')}</Txt>}
+      <Rule />
+      <View style={{ gap: space.m }}>
+        <Txt kind="heading">{t('reported_by')}</Txt>
+        {[{ id: r.id, reason: r.reason, note: r.note, createdAt: r.createdAt, reporter: r.reporter }, ...r.others].map((o) => (
+          <View key={o.id}><PersonRow person={o.reporter} note={`${reasonName(o.reason)} \u00b7 ${when(o.createdAt)}`} />{o.note ? <Txt>{o.note}</Txt> : null}</View>
+        ))}
+      </View>
+      <Rule />
+      {r.status === 'open' ? (
+        <View style={{ gap: space.m }}>
+          <Txt kind="heading">{t('close_report')}</Txt>
+          <Problem error={act.error} />
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Button kind={did ? 'primary' : 'plain'} icon="check" label={t('close_actioned')} disabled={act.busy} onPress={() => close('actioned')} />
+            <Button label={t('close_dismissed')} disabled={act.busy} onPress={() => close('dismissed')} />
+          </Row>
+          <Txt kind="small" tone="mutedText">{t('close_note')}</Txt>
+        </View>
+      ) : <Txt kind="strong">{`${t(`status_${r.status}`)} \u00b7 ${t('handled', { date: when(r.handledAt!) })}`}</Txt>}
+      <Txt kind="small" tone="mutedText">{t('report_logged')}</Txt>
+      {removing ? <RemoveSheet path={removing} onClose={() => setRemoving(null)} onDone={done} /> : null}
+    </Screen>
+  );
+}
+
+/** What was reported, as plain text: links are shown but not clickable. */
+function Content({ r, picture }: { r: Report; picture: string | null }) {
+  const c = useColors();
+  const radius = useRadius();
+  const settings = (r.content.settings ?? {}) as Record<string, unknown>;
+  const lines = [r.content.displayName, r.content.handle && `@${r.content.handle}`, r.content.name, r.content.body, r.content.bio, r.content.description, r.content.linkUrl,
+    settings.rules, settings.welcome, settings.ownerTitle, settings.moderatorTitle].filter((x): x is string => typeof x === 'string' && x !== '');
+  return (
+    <View style={{ gap: space.m, padding: space.l, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius }}>
+      {picture ? <ReportedPicture id={picture} /> : null}
+      {lines.map((line, i) => <Txt key={i} selectable>{line}</Txt>)}
+      <Txt kind="small" tone="mutedText">{t('report_as_it_was')}</Txt>
+      {r.stillThere ? null : <Mark>{t('report_gone')}</Mark>}
+    </View>
+  );
+}

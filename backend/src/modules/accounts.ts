@@ -126,10 +126,12 @@ export function accounts({ db, pack }: Deps): Router {
       `select u.*,
          (select count(*)::int from friendships f where $1 in (f.user_low_id, f.user_high_id) and f.status = 'pending' and f.requested_by <> $1
             and can_view_profile($1, f.requested_by)) as friend_requests,
-         (select count(*)::int from group_invites i where i.user_id = $1 and can_view_group($1, i.group_id)) as group_invites
+         (select count(*)::int from group_invites i where i.user_id = $1 and can_view_group($1, i.group_id)) as group_invites,
+         case when u.role = 'member' then 0 else (select count(distinct (r.target_type, r.target_id))::int from reports r
+            where r.status = 'open' and r.about_user_id is distinct from $1) end as reports
        from users u where u.id = $1`, [id]);
     const u = rows[0];
-    return { ...person(u), bio: u.bio, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites } };
+    return { ...person(u), bio: u.bio, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites, reports: u.reports } };
   };
 
   router.get('/me', async (_req, res) => { res.json(await me(viewerOf(res).id)); });

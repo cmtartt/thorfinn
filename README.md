@@ -2,8 +2,8 @@
 
 A neutral community platform. Everything that makes a site belong to one community lives in a **site pack**.
 
-**Built:** the alpha backend, and web screens for joining, the feed, posting, comments, profiles and pictures, search, groups, kindreds, reporting and settings.
-**Not built yet:** moderator screens, real sign-in screens, the artwork launch check, and the AWS setup. Cognito is written on the server but untested against a real account.
+**Built:** the alpha backend and every web screen: joining, the feed, posting, comments, profiles and pictures, search, groups, kindreds, reporting, settings, and moderation.
+**Not built yet:** real sign-in screens, the artwork launch check, and the AWS setup. Cognito is written on the server but untested against a real account.
 
 In the code, a kindred is a "circle". Each site's pack decides what members see.
 
@@ -46,7 +46,7 @@ cd app && npm ci
 EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_TEST_SIGN_IN=1 npm run web
 ```
 
-Open http://localhost:8081 and sign in as `wren`, or as `rowan` for an admin. Any new name lets you try joining with an invite code.
+Open http://localhost:8081 and sign in as `wren`, or as `rowan` for an admin with test reports waiting. Any new name lets you try joining with an invite code.
 Set `SITE_PACK=placeholder` in both terminals to see the same app as a different community.
 
 ## Themes

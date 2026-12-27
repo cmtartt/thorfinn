@@ -55,6 +55,25 @@ export const defaultMessages = {
   // Reporting
   report_title: 'Report to the moderators', report_reason: 'What\u2019s wrong?', report_note: 'Anything they should know? (optional)', report_action: 'Send report',
   report_done: 'Thank you. A moderator will look at it. The person won\u2019t be told who reported them.',
+  // Moderation
+  nav_moderate: 'Moderation', mod_reports: 'Reports', mod_people: 'People', mod_invites: 'Invites', mod_team: 'Team', mod_log: 'Log',
+  status_open: 'Open', status_actioned: 'Action taken', status_dismissed: 'No action', show: 'Show', reports_empty: 'Nothing waiting. Enjoy the quiet.', reports_none: 'Nothing here.',
+  target_user: 'Profile', target_group: 'Group', target_post: '{post}', target_comment: '{comment}', reported_times: 'Reported {n} times', report_about: 'About {name}',
+  report_heading: 'Reported {what}', report_as_it_was: 'This is a copy from when it was reported.', report_gone: 'No longer on the site.', reported_by: 'Reported by', report_logged: 'Opening a report is recorded in the log.',
+  remove_it: 'Remove {what}', remove_picture: 'Remove picture', remove_title: 'Remove this?', remove_reason: 'Reason, for the log', remove_body: 'It disappears for everyone. This can\u2019t be undone here.', removed: 'Removed.',
+  mod_remove: 'Remove as moderator', group_remove: 'Remove from {name}', moderate_person: 'Moderator view',
+  close_report: 'Finish this report', close_actioned: 'Action taken', close_dismissed: 'No action needed', close_note: 'This closes every open report about the same thing.', handled: 'Handled {date}',
+  site_ban: 'Ban from the site', site_ban_title: 'Ban {name} from the site?', site_ban_body: 'They\u2019re locked out right away and everything they\u2019ve shared is hidden. Lifting the ban brings it back.',
+  site_ban_reason: 'Reason they\u2019ll see', site_ban_note: 'Private note for moderators (optional)', site_unban: 'Lift site ban', site_unban_title: 'Let {name} back in?', site_unban_body: 'They can sign in again and what they shared comes back.',
+  banned_mark: 'Banned', deleted_mark: 'Account deleted', ban_history: 'Site bans', ban_by: '{date}, by @{by}', ban_lifted: 'Lifted {date}', no_bans: 'Never banned.', report_counts: '{open} open reports, {actioned} acted on',
+  mod_search: 'Find anyone, including banned people', filter_everyone: 'Everyone', filter_banned: 'Banned',
+  invite_new: 'Create an invite', invite_once: 'Send this to one person. It works once, for {days} days, and won\u2019t be shown again.', copy_code: 'Copy code', code_copied: 'Copied',
+  invite_open: 'Not used yet', invite_used: 'Used by @{name}', invite_expired: 'Expired', invite_revoked: 'Cancelled', invite_from: '{date}, by @{by}', invite_from_setup: '{date}, from the command line', invite_cancel: 'Cancel invite',
+  role: 'Role', role_change_title: 'Change {name}\u2019s role?', role_change_action: 'Change role', role_member_body: 'They\u2019ll lose all moderator powers right away.', role_moderator_body: 'They\u2019ll see every report, and can ban members and remove content anywhere on the site.', role_admin_body: 'They\u2019ll be able to do everything you can, including removing your admin role.',
+  team_note: 'Only admins can change roles. Keep at least two admins, so nobody\u2019s absence locks the team out.',
+  log_site_ban: 'banned {who}', log_site_unban: 'lifted the ban on {who}', log_role_change: 'changed {who}\u2019s role', log_group_ban: 'banned {who} from a group', log_group_unban: 'lifted {who}\u2019s ban from a group', log_group_role_change: 'changed {who}\u2019s role in a group',
+  log_group_post_remove: 'removed a {post~} from a group', log_group_comment_remove: 'removed a {comment~} from a group', log_post_remove: 'removed a {post~}', log_comment_remove: 'removed a {comment~}', log_group_remove: 'removed a group', log_avatar_remove: 'removed {who}\u2019s picture', log_someone: 'someone who has left',
+  log_report_view: 'opened a report', log_report_actioned: 'closed a report: action taken', log_report_dismissed: 'closed a report: no action', log_other: 'took an action',
   // Settings
   edit_profile: 'Edit profile', bio: 'About you', blocked_people: 'Blocked people', muted_people: 'Muted people',
   delete_account: 'Delete account', delete_account_body: 'Your profile and everything you\u2019ve shared disappear right away and are erased within 30 days. This can\u2019t be undone.',
@@ -67,6 +86,7 @@ export const defaultMessages = {
   error_handle_unavailable: 'That handle is taken. Try another.', error_too_many_requests: 'You\u2019re going a bit fast. Wait a while and try again.',
   error_group_banned: 'You\u2019ve been banned from here.', error_owner_must_transfer: 'You lead this one. Hand it over to someone else first, or delete it.', error_already_member: 'They\u2019re already a member.', error_already_banned: 'They\u2019re banned from here. Lift the ban first.',
   error_unreadable_picture: 'That file can\u2019t be used. Try a JPEG, PNG or WebP picture.', error_too_large: 'That file is too big.',
+  error_admins_only: 'Only admins can do that to a member of the team.', error_already_handled: 'Someone else has already closed this report.', error_not_banned: 'They aren\u2019t banned any more.', error_not_yours: 'You can\u2019t remove that.',
   error_last_admin: 'You\u2019re the only admin. Make someone else an admin first.', error_not_found: 'This doesn\u2019t exist, or you can\u2019t see it.',
 } as const;
 export type MessageKey = keyof typeof defaultMessages;

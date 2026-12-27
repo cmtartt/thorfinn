@@ -7,7 +7,7 @@ import { person } from './accounts.ts';
 
 /** Columns and joins for showing post `p` to viewer $1. Pair it with a can_view_ check. */
 export const POST_COLUMNS = `p.id, p.body, p.link_url, p.audience, p.group_id, p.created_at,
-  p.author_id, pu.handle as author_handle, pu.display_name as author_name, pu.avatar_id as author_avatar, pg.name as group_name,
+  p.author_id, pu.handle as author_handle, pu.display_name as author_name, pu.avatar_id as author_avatar, pg.name as group_name, group_role($1, p.group_id) as group_your_role,
   (select count(*)::int from comments c where c.post_id = p.id
      and passes_people_rules($1, c.author_id, c.deleted_at is not null or c.removed_at is not null, p.group_id)) as comment_count`;
 export const POST_JOINS = 'left join users pu on pu.id = p.author_id left join groups pg on pg.id = p.group_id';
@@ -16,7 +16,7 @@ export const POST_HIDDEN = '(p.deleted_at is not null or p.removed_at is not nul
 export const shapePost = (p: Record<string, unknown>) => ({
   id: p.id, body: p.body, linkUrl: p.link_url, audience: p.audience, createdAt: p.created_at, commentCount: p.comment_count,
   author: person({ id: p.author_id, handle: p.author_handle, display_name: p.author_name, avatar_id: p.author_avatar }),
-  group: p.group_id ? { id: p.group_id, name: p.group_name } : null,
+  group: p.group_id ? { id: p.group_id, name: p.group_name, yourRole: p.group_your_role } : null,
 });
 
 const webLink = z.url({ protocol: /^https?$/ }).max(2000);

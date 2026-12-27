@@ -1,0 +1,53 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import type { StaffProfile } from '../../../lib/api.ts';
+import { useBack, useLoad } from '../../../lib/data.ts';
+import { useMe } from '../../../lib/session.tsx';
+import { monthYear, t, when } from '../../../lib/text.ts';
+import { Button, Empty, Loading, Row, Rule, Screen, space, Txt } from '../../../ui/kit.tsx';
+import { BanButton, Mark, RemoveSheet, roleName, RolePicker } from '../../../ui/moderation.tsx';
+import { Avatar } from '../../../ui/people.tsx';
+
+export default function PersonScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useMe();
+  const { data: p, error, reload } = useLoad<StaffProfile>(`/mod/users/${id}`);
+  const back = useBack('/moderate');
+  const [removing, setRemoving] = useState(false);
+  if (me.role === 'member' || error) return <Screen><Empty title={t('not_found_title')} body={t('not_found')} /></Screen>;
+  if (!p) return <Screen><Loading /></Screen>;
+  const allowed = p.id !== me.id && (p.role === 'member' || me.role === 'admin');
+  return (
+    <Screen>
+      <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
+      <Row gap={space.l} style={{ alignItems: 'flex-start' }}>
+        <Avatar person={p} size={64} />
+        <View style={{ flex: 1 }}>
+          <Txt kind="title">{p.displayName}</Txt>
+          <Txt tone="mutedText">{`@${p.handle} \u00b7 ${roleName(p.role)}`}</Txt>
+          <Txt kind="small" tone="mutedText">{t('joined', { date: monthYear(p.joinedAt) })}</Txt>
+          {p.banned ? <Mark>{t('banned_mark')}</Mark> : null}
+        </View>
+      </Row>
+      {p.bio ? <Txt selectable>{p.bio}</Txt> : null}
+      {p.reports ? <Txt>{t('report_counts', p.reports)}</Txt> : null}
+      <Row style={{ flexWrap: 'wrap' }}>
+        <BanButton person={p} onDone={reload} />
+        {allowed && p.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(true)} /> : null}
+      </Row>
+      <RolePicker person={p} onDone={reload} />
+      <Rule />
+      <View style={{ gap: space.m }}>
+        <Txt kind="heading">{t('ban_history')}</Txt>
+        {p.bans.length === 0 ? <Txt tone="mutedText">{t('no_bans')}</Txt> : p.bans.map((b) => (
+          <View key={b.at}>
+            <Txt kind="strong">{b.reason}</Txt>{b.internalNote ? <Txt>{b.internalNote}</Txt> : null}
+            <Txt kind="small" tone="mutedText">{t('ban_by', { date: when(b.at), by: b.by })}{b.liftedAt ? ` \u00b7 ${t('ban_lifted', { date: when(b.liftedAt) })}` : ''}</Txt>
+          </View>
+        ))}
+      </View>
+      {removing ? <RemoveSheet path={`/mod/users/${id}/avatar/remove`} onClose={() => setRemoving(false)} onDone={() => { setRemoving(false); void reload(); }} /> : null}
+    </Screen>
+  );
+}

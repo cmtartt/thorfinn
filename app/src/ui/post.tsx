@@ -6,6 +6,7 @@ import { api, type Comment, type Group, type Person, type Post } from '../lib/ap
 import { useAction } from '../lib/data.ts';
 import { t, when, words } from '../lib/text.ts';
 import { Button, Confirm, Dropdown, Box, Field, Icon, IconButton, Problem, Row, Sheet, space, Txt, useColors, useRadius } from './kit.tsx';
+import { RemoveSheet } from './moderation.tsx';
 import { Avatar, ReportSheet } from './people.tsx';
 import { useMe } from '../lib/session.tsx';
 
@@ -21,9 +22,11 @@ function Byline({ person, at, audience, group }: { person: Person; at: string; a
   );
 }
 
-/** Report or delete, for a post or a comment. */
-function Actions({ type, id, mine, onGone }: { type: 'post' | 'comment'; id: string; mine: boolean; onGone: () => void }) {
-  const [open, setOpen] = useState<'menu' | 'report' | 'delete' | null>(null);
+/** Report, delete, or for the people in charge, remove. */
+function Actions({ type, id, mine, onGone, group }: { type: 'post' | 'comment'; id: string; mine: boolean; onGone: () => void; group?: Post['group'] }) {
+  const [open, setOpen] = useState<'menu' | 'report' | 'delete' | 'remove' | null>(null);
+  const me = useMe();
+  const runsGroup = group?.yourRole === 'owner' || group?.yourRole === 'moderator';
   const { busy, error, run, clear } = useAction();
   const close = () => { setOpen(null); clear(); };
   return (
@@ -32,12 +35,15 @@ function Actions({ type, id, mine, onGone }: { type: 'post' | 'comment'; id: str
       {open === 'menu' ? (
         <Sheet title={t('more_actions')} onClose={close}>
           {mine ? <Button icon="delete-outline" label={t('delete')} onPress={() => setOpen('delete')} /> : <Button icon="outlined-flag" label={words.report} onPress={() => setOpen('report')} />}
+          {!mine && runsGroup ? <Button icon="delete-outline" label={t('group_remove', { name: group!.name })} onPress={() => setOpen('delete')} /> : null}
+          {!mine && me.role !== 'member' ? <Button icon="gavel" label={t('mod_remove')} onPress={() => setOpen('remove')} /> : null}
           <Button kind="quiet" label={t('cancel')} onPress={close} />
         </Sheet>
       ) : null}
       {open === 'report' ? <ReportSheet type={type} id={id} onClose={close} /> : null}
+      {open === 'remove' ? <RemoveSheet path={`/mod/${type}s/${id}/remove`} onClose={close} onDone={() => { setOpen(null); onGone(); }} /> : null}
       {open === 'delete' ? (
-        <Confirm title={t(type === 'post' ? 'delete_post_title' : 'delete_comment_title')} body={t('delete_body')} action={t('delete')} busy={busy} error={error} onClose={close}
+        <Confirm title={t(type === 'post' ? 'delete_post_title' : 'delete_comment_title')} body={t(mine ? 'delete_body' : 'remove_body')} action={t('delete')} busy={busy} error={error} onClose={close}
           onYes={async () => { if (await run(() => api('DELETE', `/${type}s/${id}`))) { setOpen(null); onGone(); } }} />
       ) : null}
     </>
@@ -89,7 +95,7 @@ export function PostView({ post, full, onGone }: { post: Post; full?: boolean; o
   return (
     <View role="article" style={{ paddingVertical: space.l, gap: space.m }}>
       <Row gap={space.m}><Avatar person={post.author} /><Byline person={post.author} at={post.createdAt} audience={audience} group={post.group} />
-        <Actions type="post" id={post.id} mine={post.author.id === me.id} onGone={onGone} /></Row>
+        <Actions type="post" id={post.id} mine={post.author.id === me.id} onGone={onGone} group={post.group} /></Row>
       {post.body ? <Txt selectable numberOfLines={long ? 10 : undefined}>{post.body}</Txt> : null}
       {long ? <Link href={href}><Txt kind="strong" tone="link">{t('read_more')}</Txt></Link> : null}
       {post.linkUrl ? <OutsideLink url={post.linkUrl} /> : null}
@@ -108,13 +114,13 @@ export function PostView({ post, full, onGone }: { post: Post; full?: boolean; o
   );
 }
 
-export function CommentView({ comment, onGone }: { comment: Comment; onGone: () => void }) {
+export function CommentView({ comment, onGone, group }: { comment: Comment; onGone: () => void; group?: Post['group'] }) {
   const me = useMe();
   return (
     <Row gap={space.m} style={{ alignItems: 'flex-start', paddingVertical: space.m }}>
       <Avatar person={comment.author} size={32} />
       <View style={{ flex: 1, gap: space.xs }}><Byline person={comment.author} at={comment.createdAt} /><Txt selectable>{comment.body}</Txt></View>
-      <Actions type="comment" id={comment.id} mine={comment.author.id === me.id} onGone={onGone} />
+      <Actions type="comment" id={comment.id} mine={comment.author.id === me.id} onGone={onGone} group={group} />
     </Row>
   );
 }

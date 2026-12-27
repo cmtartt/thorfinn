@@ -43,14 +43,15 @@ export function invites({ db, pack }: Deps): Router {
   router.get('/invites', async (req, res) => {
     const cursor = readCursor(req);
     const { rows } = await db.query(
-      `select id, expires_at, created_at::text as cursor_at, id as cursor_id,
+      `select i.id, i.expires_at, i.created_at, i.created_at::text as cursor_at, i.id as cursor_id, c.handle as created_by, u.handle as used_by,
               case when used_at is not null then 'used' when revoked_at is not null then 'revoked'
                    when expires_at <= now() then 'expired' else 'open' end as status
-       from invites where (created_at, id) < ($1::timestamptz, $2::uuid)
-       order by created_at desc, id desc limit $3`,
+       from invites i left join users c on c.id = i.created_by left join users u on u.id = i.used_by
+       where (i.created_at, i.id) < ($1::timestamptz, $2::uuid)
+       order by i.created_at desc, i.id desc limit $3`,
       [cursor.at, cursor.id, PAGE_FETCH],
     );
-    res.json(page(rows, (r) => ({ id: r.id, status: r.status, expiresAt: r.expires_at })));
+    res.json(page(rows, (r) => ({ id: r.id, status: r.status, createdAt: r.created_at, expiresAt: r.expires_at, createdBy: r.created_by, usedBy: r.used_by })));
   });
 
   router.delete('/invites/:id', async (req, res) => {

@@ -4,6 +4,14 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-14 (2026-12-27)
+- Moderation screens: reports, people, invites, team and log
+- Moderators can remove a post or comment from its menu, and open anyone's moderator view from their profile
+- Group and kindred staff can remove posts and comments in their own space from the same menu
+- Several reports of the same thing show once and close together
+- Fixed: the site log no longer shows what happens inside kindreds the viewer can't see
+- To update: from rc-7 or later, replace the files and restart both terminals. There is no database change. For test reports to moderate, start over with fresh test members (see the README).
+
 ## rc-13 (2026-12-27)
 - Theme, light or dark, and text size can be chosen while signing up
 - Peat and oat confirmed as the default theme
