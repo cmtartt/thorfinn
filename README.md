@@ -23,9 +23,10 @@ To try the API with a pretend sign-in, where any token acts as that person:
 ```sh
 export DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres SITE_PACK=norse
 npm run admin -- migrate
-npm run admin -- invite                  # prints a single-use code
 npm run dev                              # http://127.0.0.1:3000
 npm run admin -- make-admin <handle>     # after signing up
+npm run admin -- make-official <handle>  # gives that account the official handle
+npm run admin -- invite                  # a single-use code, only if the pack sets inviteOnly
 ```
 
 ## See the app
@@ -46,7 +47,7 @@ cd app && npm ci
 EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_TEST_SIGN_IN=1 npm run web
 ```
 
-Open http://localhost:8081 and sign in as `wren`, or as `rowan` for an admin with test reports waiting. Any new name lets you try joining with an invite code.
+Open http://localhost:8081 and sign in as `wren`, or as `rowan` for an admin with test reports waiting. Any new name lets you try joining.
 Set `SITE_PACK=placeholder` in both terminals to see the same app as a different community.
 
 ## Themes

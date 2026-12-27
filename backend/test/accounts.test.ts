@@ -6,7 +6,7 @@ import { holdInvite, spendInvite } from '../src/modules/invites.ts';
 import { purge } from '../src/purge.ts';
 import { setup } from './helpers.ts';
 
-const t = setup();
+const t = setup((pack) => { pack.settings.inviteOnly = true; }); // open sign-up has its own file
 const form = (handle: string, inviteCode?: string) => ({ handle, displayName: handle, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(t.pack.content.privacyNote), inviteCode });
 
 test('sign-up needs a valid sign-in, a confirmed age and a usable invite', async () => {

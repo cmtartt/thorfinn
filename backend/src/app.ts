@@ -41,7 +41,8 @@ export function createApp(deps: Deps): Express {
   v1.use(signup(deps));
   // Everything below this line needs a member in good standing.
   v1.use(signedIn(deps), member(deps));
-  v1.use(accounts(deps), relationships(deps), posts(deps), feed(deps), media(deps), reports(deps), invites(deps), moderation(deps));
+  v1.use(accounts(deps), relationships(deps), posts(deps), feed(deps), media(deps), reports(deps), moderation(deps));
+  if (deps.pack.settings.inviteOnly) v1.use(invites(deps));
   // Optional features. When a site's pack turns one off, its addresses simply don't exist.
   const { features } = deps.pack.settings;
   if (features.groups || features.circles) v1.use(groups(deps));

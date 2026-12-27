@@ -4,6 +4,11 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-17 (2026-12-27)
+- Anyone can join: invites are gone from sign-up, moderation and the server. `inviteOnly: true` in the pack brings them back
+- New admin command, `make-official`, to set up the account new members follow
+- To update: set `inviteOnly: false` in your own `packs/norse/pack.ts`, or your copy keeps the site invite-only. Nothing to migrate from rc-16
+
 ## rc-16 (2026-12-27)
 - The privacy note comes first when signing up, before an email address is asked for, and has to be confirmed
 - The server refuses sign-ups without it, and records who confirmed, when, and the exact wording

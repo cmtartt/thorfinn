@@ -23,8 +23,8 @@ const people: [string, string, string][] = [
   ['marlow', 'Marlow Test', ''], ['rowan', 'Rowan Test', 'Test admin.'],
 ];
 for (const [who, displayName, bio] of people) {
-  const { code } = await createInvite(db, null, 1);
-  ids[who] = (await call(who, 'POST', '/signup', { handle: `${who}_test`, displayName, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(pack.content.privacyNote), inviteCode: code })).id;
+  const invite = pack.settings.inviteOnly ? { inviteCode: (await createInvite(db, null, 1)).code } : {};
+  ids[who] = (await call(who, 'POST', '/signup', { handle: `${who}_test`, displayName, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(pack.content.privacyNote), ...invite })).id;
   if (bio) await call(who, 'PATCH', '/me', { bio });
 }
 await db.query(`update users set role = 'admin' where id = $1`, [ids.rowan]);

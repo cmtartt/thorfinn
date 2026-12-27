@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import pack from '@site-pack';
 import { cleanEmail, confirmSignUp, forgotPassword, resendCode, resetPassword, signIn, signUp } from '../lib/cognito.ts';
 import { useAction } from '../lib/data.ts';
 import { useSession } from '../lib/session.tsx';
@@ -49,11 +50,11 @@ export function SignIn() {
       {step === 'in' ? (
         <>{emailField}{passwordField(false, enter)}{status}
           <Button kind="primary" label={t('sign_in')} disabled={!okEmail || !password} busy={busy} onPress={enter} />
-          <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{link('have_invite', 'new')}{link('forgot_password', 'forgot')}</Row></>
+          <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{link(pack.settings.inviteOnly ? 'have_invite' : 'create_account_link', 'new')}{link('forgot_password', 'forgot')}</Row></>
       ) : step === 'new' && !privacy.confirmed ? (
         <PrivacyStep onConfirm={privacy.confirm}>{link('have_account', 'in')}</PrivacyStep>
       ) : step === 'new' ? (
-        <><Txt kind="heading">{t('create_title')}</Txt><Txt>{t('create_body')}</Txt>{emailField}{passwordField(true, create)}{status}
+        <><Txt kind="heading">{t('create_title')}</Txt><Txt>{t(pack.settings.inviteOnly ? 'create_body' : 'create_body_open')}</Txt>{emailField}{passwordField(true, create)}{status}
           <Button kind="primary" label={t('continue')} disabled={!okEmail || !okPassword} busy={busy} onPress={create} /><Row>{link('have_account', 'in')}</Row></>
       ) : step === 'confirm' ? (
         <><Txt kind="heading">{t('code_title')}</Txt><Txt>{t('code_body', { email: cleanEmail(email) })}</Txt>{codeField}{status}

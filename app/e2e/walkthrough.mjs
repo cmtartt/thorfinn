@@ -25,12 +25,14 @@ const text = (p, value) => p.getByText(value).filter({ visible: true });
 const step = async (name, work) => { await work(); console.log('ok  ', name); };
 
 let nova, wren;
-await step('join: refused without a real invite, let in with one', async () => {
+const invited = !!process.env.INVITE; // empty when the site is open to everyone
+await step('join: the note, the checks, and in', async () => {
   nova = await enter('nova');
   assert.equal(await nova.getByLabel('Invite code').count(), 0, 'the privacy note comes before the form');
   await nova.getByRole('heading', { name: 'Privacy' }).waitFor();
   await button(nova, 'I\u2019ve read this and agree').click();
-  await nova.getByLabel('Invite code').fill('wrong');
+  if (invited) await nova.getByLabel('Invite code').fill('wrong');
+  else { await nova.getByLabel('Handle').waitFor(); assert.equal(await nova.getByText(/invite/i).count(), 0, 'an open site never mentions invites'); }
   await nova.getByLabel('Handle').fill('nova test!');
   assert.equal(await nova.getByLabel('Handle').inputValue(), 'novatest');
   await nova.getByLabel('Display name').fill('Nova Test');
@@ -43,9 +45,11 @@ await step('join: refused without a real invite, let in with one', async () => {
   await nova.getByRole('checkbox', { name: /18 or older/ }).click();
   await nova.getByRole('checkbox', { name: /guidelines/ }).click();
   await button(nova, 'Create account').click();
-  await nova.getByRole('alert').getByText(/isn.t valid/).waitFor();
-  await nova.getByLabel('Invite code').fill(process.env.INVITE);
-  await button(nova, 'Create account').click();
+  if (invited) {
+    await nova.getByRole('alert').getByText(/isn.t valid/).waitFor();
+    await nova.getByLabel('Invite code').fill(process.env.INVITE);
+    await button(nova, 'Create account').click();
+  }
   await text(nova, /quiet here/).waitFor();
   assert.equal(await nova.evaluate(() => JSON.parse(localStorage.getItem('appearance')).theme), themes.at(-1), 'and it carries on after joining');
 });
@@ -263,7 +267,7 @@ await step('moderation: find a banned person, read their history, and let them b
   await text(rowan, /Lifted/).waitFor();
   assert.equal((await call('marlow', 'GET', '/me')).handle, 'marlow_test');
 });
-await step('moderation: an invite made here really lets someone in, and shows as used', async () => {
+if (invited) await step('moderation: an invite made here really lets someone in, and shows as used', async () => {
   await button(rowan, 'Back').click();
   await rowan.getByRole('tab', { name: 'Invites' }).click();
   await button(rowan, 'Create an invite').click();
@@ -275,6 +279,12 @@ await step('moderation: an invite made here really lets someone in, and shows as
   await text(rowan, 'Test: rule 2').waitFor();
   await rowan.getByRole('tab', { name: 'Invites' }).click();
   await text(rowan, 'Used by @newbie_test').waitFor();
+});
+if (!invited) await step('moderation: no invites tab on an open site, and the log reads clearly', async () => {
+  await button(rowan, 'Back').click();
+  assert.equal(await rowan.getByRole('tab', { name: 'Invites' }).count(), 0);
+  await rowan.getByRole('tab', { name: 'Log' }).click();
+  await text(rowan, /@rowan_test banned @marlow_test/).waitFor();
 });
 await step('admin: make a moderator, whose phone then shows the tools, within limits', async () => {
   await rowan.getByRole('tab', { name: 'People' }).click();

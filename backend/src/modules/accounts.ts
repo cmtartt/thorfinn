@@ -25,7 +25,7 @@ export function signup(deps: Deps): Router {
     confirmsMinimumAge: z.literal(true),
     // Which wording of the privacy note they were shown and confirmed.
     confirmsPrivacy: z.string().min(1).max(40),
-    inviteCode: pack.settings.inviteOnly ? z.string().min(1).max(100) : z.string().max(100).optional(),
+    ...(pack.settings.inviteOnly ? { inviteCode: z.string().min(1).max(100) } : {}),
   });
 
   const note = pack.content.privacyNote;
@@ -33,7 +33,7 @@ export function signup(deps: Deps): Router {
   router.post('/signup', signedIn(deps), async (req, res) => {
     const providerId = res.locals.providerId as string;
     await rateLimit(db, `signup:${providerId}`, 10, 3600);
-    const input = parse(body, req.body);
+    const input = parse(body, req.body) as z.infer<typeof body> & { inviteCode?: string };
     // A page left open since before the note changed showed them something else.
     if (input.confirmsPrivacy !== currentNote) throw new ApiError(409, 'privacy_changed');
     try {

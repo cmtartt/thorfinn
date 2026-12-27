@@ -34,23 +34,27 @@ It shows the account and region, asks before doing anything, and takes about 10 
 bash deploy/ship.sh --trial
 ```
 
-`--trial` allows placeholder text, so you can look around before the wording is final. **Without it, ship.sh refuses** until the privacy note, contact addresses and art credits in `packs/norse/pack.ts` are real. Ship without `--trial` before inviting anyone outside your team.
+`--trial` allows placeholder text, so you can look around before the wording is final. **Without it, ship.sh refuses** until the privacy note, contact addresses and art credits in `packs/norse/pack.ts` are real. Ship without `--trial` before telling anyone outside your team. **Anyone who finds the address can join,** so keep it to yourself until the checklist below is done.
 
 Open the site. The first visit can take a minute while it gets its HTTPS certificate, which needs the DNS record to be working.
 
 ## 4. Make yourself the admin
 
-```sh
-bash deploy/admin.sh invite
-```
-
-Open the site, choose **I have an invite**, confirm your email, and enter the code. Then:
+Open the site, choose **Create an account**, confirm your email, and pick a handle. Then:
 
 ```sh
 bash deploy/admin.sh make-admin your_handle
 ```
 
-Reload, and Moderation appears. You can create the other invites there. Make a second admin soon.
+Reload, and Moderation appears. Make a second admin soon.
+
+New members automatically follow the official account named in `pack.ts` (`officialAccountHandle`). Nobody can pick that handle, so sign up a second account with any handle, then hand it over:
+
+```sh
+bash deploy/admin.sh make-official that_handle
+```
+
+**To go back to invite-only,** set `inviteOnly: true` in `pack.ts` and ship. Then `bash deploy/admin.sh invite` prints a single-use code, and admins can make more under Moderation. Existing members stay.
 
 ## Everyday use
 
@@ -68,8 +72,8 @@ A release that doesn't start is undone by itself, and the previous version keeps
 - [ ] The privacy note says what's stored, who can see it, and that deleted accounts are erased within 30 days
 - [ ] A second admin you trust
 - [ ] A test restore of a database backup, so you know it works
-- [ ] A plan for illegal images, checked by a lawyer, before uploads open beyond people you know
-- [ ] Sign-in emails: Cognito's own sender stops at 50 a day. For more, verify your domain in Amazon SES, get out of its sandbox, and fill in the two SES lines in `site.conf`
+- [ ] A plan for illegal images, checked by a lawyer, before you share the address: with open sign-up, strangers can upload from day one
+- [ ] Sign-in emails: Cognito's own sender stops at 50 a day, for sign-ups and password resets together. After that, nobody new can join until the next day. Before opening up, verify your domain in Amazon SES, get out of its sandbox, and fill in the two SES lines in `site.conf`
 - [ ] Another developer has reviewed sign-in and permissions
 
 ## If something goes wrong

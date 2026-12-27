@@ -20,7 +20,7 @@ export default function Moderation() {
   return (
     <Screen>
       <Txt kind="title">{t('nav_moderate')}</Txt>
-      <Segments label={t('nav_moderate')} value={tab} onChange={setTab} options={[['reports', t('mod_reports')], ['people', t('mod_people')], ['invites', t('mod_invites')], ['team', t('mod_team')], ['log', t('mod_log')]]} />
+      <Segments label={t('nav_moderate')} value={tab} onChange={setTab} options={[['reports', t('mod_reports')], ['people', t('mod_people')], ...(pack.settings.inviteOnly ? [['invites', t('mod_invites')] as ['invites', string]] : []), ['team', t('mod_team')], ['log', t('mod_log')]]} />
       {tab === 'reports' ? <Reports /> : tab === 'people' ? <People /> : tab === 'invites' ? <Invites /> : tab === 'team' ? <Team /> : <Log />}
     </Screen>
   );

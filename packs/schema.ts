@@ -102,6 +102,7 @@ export const sitePackSchema = z.strictObject({
   settings: z.strictObject({
     // The platform has no protections designed for minors, so packs can't go lower.
     minimumAge: z.int().min(18).max(99),
+    // True: joining needs a single-use code from staff. False: anyone can join, and invites don't exist anywhere on the site.
     inviteOnly: z.boolean(),
     inviteValidDays: z.int().min(1).max(90),
     features: z.strictObject({ groups: z.boolean(), circles: z.boolean(), comments: z.boolean() }),
