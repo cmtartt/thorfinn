@@ -91,6 +91,7 @@ Your test data stays. To start over with fresh test members instead, run `docker
 | `packs/api.ts` | What an API token may do, and its limits. The app's `/api` page is made from it |
 | `app/src/` | The app: `screens` are pages, `ui` is shared pieces, `lib` is data |
 | `backend/src/notify.ts` | Who is told about what. Sending to phones would start here |
+| `backend/src/live.ts` | The live connection. `backend/migrations/014_live.sql` decides who is signalled, and when |
 | `backend/src/modules/` | One file per feature |
 | `backend/test/` | Tests against a real PostgreSQL database |
 
@@ -104,7 +105,8 @@ Your test data stays. To start over with fresh test members instead, run `docker
 6. A new API route is closed to tokens until it is added to `packs/api.ts`.
 7. A bot is never staff, is marked as a bot wherever its name shows, and stops when the admin responsible for it does.
 8. Text in the repo must allow commercial use. Keep non-commercial translations out.
-9. Secrets stay in AWS, never in a pack, a script or `site.conf`.
+9. The live connection says that something changed, never what. The app then asks the API, where the visibility rules are. Don't signal someone about anything they couldn't see: silence has to look the same as nothing happening.
+10. Secrets stay in AWS, never in a pack, a script or `site.conf`.
 
 ## Putting it on AWS
 

@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { cookie, member, REFRESH_COOKIE, SESSION_COOKIE, signedIn } from '../auth.ts';
+import { cookie, member, REFRESH_COOKIE, SESSION_COOKIE, sessionKeys, signedIn } from '../auth.ts';
 import { lockGroup, tx } from '../db.ts';
 import {
   ApiError, idParam, notFound, parse, rateLimit, viewerOf, type Deps, type Viewer,
@@ -114,6 +114,8 @@ export function signup(deps: Deps): Router {
       // Signing out here must work even if the sign-in service is having trouble.
       await identity.revoke(refreshToken).catch((error: unknown) => console.warn('could not revoke a session', error));
     }
+    // Other tabs in this browser lose their live connection too.
+    for (const key of sessionKeys(req)) await db.query(`select pg_notify('live', $1)`, [`bye ${key}`]).catch((error: unknown) => console.warn('could not end live connections', error));
     res.clearCookie(SESSION_COOKIE, clear).clearCookie(REFRESH_COOKIE, clear).status(204).end();
   });
 

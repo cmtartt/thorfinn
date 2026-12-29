@@ -621,6 +621,32 @@ await step('features: an admin turns HavamalBot on and off, and it is logged', a
   await tab(p, 'Log').click();
   await text(p, /turned off a feature/).first().waitFor();
 });
+await step('live: the bell and an open list notice things by themselves, a second device follows, and a ban lands at once', async () => {
+  await call('livia', 'POST', '/signup', { handle: 'livia_test', displayName: 'Livia Test', confirmsMinimumAge: true, confirmsPrivacy: process.env.PRIVACY });
+  const post = await call('livia', 'POST', '/posts', { body: 'Test post for live updates.', audience: 'everyone' });
+  const [desk, phone] = [await enter('livia', { width: 1200, height: 800 }), await enter('livia')];
+  const count = (p, n) => p.getByRole('link', { name: n ? new RegExp(`\\(${n}\\)$`) : 'Home', exact: true }).filter({ visible: true }).first().waitFor({ timeout: 3000 });
+  await desk.getByRole('link', { name: 'Notifications', exact: true }).waitFor();
+  await count(phone, 0);
+  await call('wren', 'PUT', `/posts/${post.id}/reaction`, { reaction: 'like' });
+  await Promise.all([count(desk, 1), count(phone, 1)]);
+  await shot(desk, 'live-bell');
+  await desk.getByRole('link', { name: 'Notifications (1)' }).click();
+  await text(desk, '1 person reacted to your post').waitFor();
+  await count(phone, 0); // read here, so it clears there
+  await call('otto', 'POST', `/posts/${post.id}/comments`, { body: 'Test live comment.' });
+  await text(desk, 'Otto Test commented on your post').waitFor({ timeout: 3000 });
+  await desk.waitForTimeout(1500);
+  assert.equal(await text(desk, /^New \u00b7/).count(), 2, 'both stay marked as new during this visit');
+  await shot(desk, 'live-list');
+  await link(desk, 'Home').click();
+  await desk.getByRole('link', { name: 'Notifications', exact: true }).click();
+  await desk.waitForTimeout(700);
+  assert.equal(await text(desk, /^New \u00b7/).count(), 0, 'and not on the next');
+  const { id } = await call('livia', 'GET', '/me');
+  await call('rowan', 'PUT', `/mod/users/${id}/ban`, { reason: 'Test live ban' });
+  for (const p of [desk, phone]) await text(p, 'Test live ban').waitFor({ timeout: 3000 });
+});
 for (const size of ['standard', 'largest']) await step(`no sideways scrolling on a small phone, on any screen, with ${size} text`, async () => {
   const p = await enter('wren', { width: 320, height: 640 });
   await p.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);

@@ -1,8 +1,9 @@
-import { useRouter, type Href } from 'expo-router';
-import { useEffect } from 'react';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { Pressable, View } from 'react-native';
 import { api, type Notification } from '../lib/api.ts';
 import { useList } from '../lib/data.ts';
+import { onNews } from '../lib/live.ts';
 import { useSession } from '../lib/session.tsx';
 import { t, when } from '../lib/text.ts';
 import { Button, Icon, Loading, Problem, Row, Rule, Screen, space, Txt, type IconName } from '../ui/kit.tsx';
@@ -33,17 +34,21 @@ const target = (n: Notification): Href | null => n.kind === 'new_reports' ? '/mo
   : n.postId ? { pathname: '/post/[id]', params: { id: n.postId } } : n.kind === 'group_unban' && n.group?.id ? { pathname: '/g/[id]', params: { id: n.group.id } } : null;
 
 export default function Notifications() {
-  const { items, first, next, error, busy, more, reload } = useList<Notification>('/notifications');
+  const { items, first, next, error, busy, more, reload, freshen } = useList<Notification>('/notifications');
   const { quietRefresh } = useSession();
-  // Seeing the list counts as reading it. What was new stays marked until the next visit.
+  useFocusEffect(useCallback(() => onNews(() => { void freshen(); }), [freshen]));
+  // Seeing the list counts as reading it. What was new stays marked until the next visit, even when more arrives.
+  const marked = useRef(new Set<string>());
+  useFocusEffect(useCallback(() => () => marked.current.clear(), []));
   useEffect(() => {
+    for (const n of first?.items ?? []) if (!n.read) marked.current.add(n.id);
     if (first?.items.some((n) => !n.read)) api('POST', '/notifications/read', { seen: (first as unknown as { seen: string }).seen }).then(quietRefresh, () => {});
   }, [first, quietRefresh]);
   return (
     <Screen>
       <Txt kind="title">{t('nav_notifications')}</Txt>
       <Problem error={error} retry={reload} />
-      {items === null ? (error ? null : <Loading />) : items.length === 0 ? <Txt tone="mutedText">{t('notifications_empty')}</Txt> : <View>{items.map((n) => <Entry key={n.id} n={n} />)}</View>}
+      {items === null ? (error ? null : <Loading />) : items.length === 0 ? <Txt tone="mutedText">{t('notifications_empty')}</Txt> : <View>{items.map((n) => <Entry key={n.id} n={marked.current.has(n.id) ? { ...n, read: false } : n} />)}</View>}
       {next ? <Button label={t('load_more')} busy={busy} onPress={more} /> : null}
     </Screen>
   );

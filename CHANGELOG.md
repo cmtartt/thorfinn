@@ -4,6 +4,13 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-21 (2026-12-29)
+- Live updates: the bell, and the other numbers in the menu, change as things happen. An open notifications page adds what's new by itself, and reading it on one device clears the number on the others
+- The app keeps one connection open for this and reconnects by itself. When it can't connect, it checks about once a minute, as before
+- The connection only ever says "look again". It never says what happened, and stays silent wherever a signal would give away a report, a block or a mute
+- A ban, a deleted account or signing out ends it at once. A ban now shows on an open page right away, and signing out in one tab signs out the others in that browser
+- To update: on your computer, reinstall, migrate and restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-20 (2026-12-29)
 - Web addresses in posts and comments are links, in older ones too. They show as typed, and the other site isn't told where the visitor came from. What counts as an address is in `packs/links.ts`
 - Notifications: a bell for reactions, comments on your posts or in conversations you joined, what moderators do, and new reports for moderators. Reactions show only a total. Members can turn off reactions and comments, but not moderation

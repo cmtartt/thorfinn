@@ -39,12 +39,25 @@ export function useList<T extends { id: string }>(path: string) {
     } catch (e) { if (mine === latest.current) setError(e); }
     finally { if (mine === latest.current) setBusy(false); }
   }, [path]);
-  const reload = useCallback(() => fetchPage(null), [fetchPage]);
+  const loading = useRef<Promise<void> | null>(null);
+  const newest = useRef(0);
+  const reload = useCallback(() => { newest.current++; return (loading.current = fetchPage(null)); }, [fetchPage]);
+  /** Puts what's new on top, and keeps everything further down that was already loaded. */
+  const freshen = useCallback(async () => {
+    if (!first) return reload();
+    const mine = ++newest.current;
+    await loading.current;
+    const page = await api<Page<T>>('GET', path).catch(() => null);
+    if (!page || mine !== newest.current) return;
+    setError(null);
+    setItems((old) => [...page.items, ...(old ?? []).filter((o) => !page.items.some((n) => n.id === o.id))]);
+    setFirst(page);
+  }, [path, first, reload]);
   const more = useCallback(() => fetchPage(next), [fetchPage, next]);
   const drop = useCallback((id: string) => setItems((old) => old?.filter((i) => i.id !== id) ?? null), []);
   const add = useCallback((item: T) => setItems((old) => [...(old ?? []), item]), []);
-  useFocusEffect(useCallback(() => { void reload(); return () => { latest.current++; }; }, [reload]));
-  return { items, first, next, error, busy, reload, more, drop, add };
+  useFocusEffect(useCallback(() => { void reload(); return () => { latest.current++; newest.current++; }; }, [reload]));
+  return { items, first, next, error, busy, reload, more, drop, add, freshen };
 }
 
 /** Goes back, or somewhere sensible when the page was opened directly. */
