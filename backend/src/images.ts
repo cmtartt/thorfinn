@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { ApiError } from './http.ts';
 
-/** A square to keep, in fractions of the upright picture's width and height. */
+/** The part to keep, in fractions of the upright picture's width and height. */
 export interface Crop { x: number; y: number; w: number; h: number }
 const FORMATS = new Set(['jpeg', 'png', 'webp']);
 
@@ -9,7 +9,7 @@ const FORMATS = new Set(['jpeg', 'png', 'webp']);
  * Rebuilds a picture from its pixels alone. That drops everything else in the file:
  * the GPS position a phone stored, the camera's serial number, and anything hidden inside.
  */
-export async function squarePicture(input: Buffer, crop: Crop | null, size = 512) {
+export async function remakePicture(input: Buffer, crop: Crop | null, size: { width: number; height: number }) {
   try {
     const source = sharp(input, { limitInputPixels: 50_000_000, animated: false, failOn: 'error' });
     const { format } = await source.metadata();
@@ -24,7 +24,7 @@ export async function squarePicture(input: Buffer, crop: Crop | null, size = 512
         left, top, width: Math.max(1, Math.min(Math.round(crop.w * width), width - left)), height: Math.max(1, Math.min(Math.round(crop.h * height), height - top)),
       });
     }
-    const out = await image.resize(size, size, { fit: 'cover' }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+    const out = await image.resize(size.width, size.height, { fit: 'cover' }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
     return { data: out.data, contentType: 'image/webp', width: out.info.width, height: out.info.height };
   } catch {
     throw new ApiError(400, 'unreadable_picture');

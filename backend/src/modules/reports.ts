@@ -2,22 +2,23 @@ import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { tx } from '../db.ts';
-import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
+import { ApiError, idParam, internalId, notFound, page, PAGE_FETCH, parse, publicId, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
-import { person } from './accounts.ts';
+import { person, personColumns, pictureId } from '../people.ts';
+import { closeGroup } from './groups.ts';
 
 // For each kind of target: who it is about, a copy of what it said, and whether the reporter ($1)
 // may see it. You can only report what you can see, plus anyone you have blocked.
 const targets = {
-  user: `select u.id as about, jsonb_build_object('handle', u.handle, 'displayName', u.display_name, 'bio', u.bio, 'avatarId', u.avatar_id) as snapshot
+  user: `select u.id as about, jsonb_build_object('handle', u.handle, 'displayName', u.display_name, 'bio', u.bio, 'avatarId', ${pictureId('u.avatar_id')}, 'bannerId', ${pictureId('u.banner_id')}) as snapshot
          from users u where u.id = $2 and u.deleted_at is null and (can_view_profile($1, u.id)
            or (is_active(u.id) and exists (select 1 from blocks where blocker_id = $1 and blocked_id = u.id)))`,
   group: `select (select user_id from group_members where group_id = g.id and role = 'owner') as about,
-                 jsonb_build_object('name', g.name, 'description', g.description, 'kind', g.kind, 'settings', g.settings) as snapshot
+                 jsonb_build_object('name', g.name, 'description', g.description, 'kind', g.kind, 'settings', g.settings, 'bannerId', ${pictureId('g.banner_id')}) as snapshot
           from groups g where g.id = $2 and can_view_group($1, g.id)`,
-  post: `select p.author_id as about, jsonb_build_object('body', p.body, 'linkUrl', p.link_url, 'audience', p.audience, 'groupId', p.group_id) as snapshot
+  post: `select p.author_id as about, jsonb_build_object('body', p.body, 'linkUrl', p.link_url, 'audience', p.audience, 'groupId', public_id_of('group', p.group_id)) as snapshot
          from posts p where p.id = $2 and can_view_post($1, p.id)`,
-  comment: `select c.author_id as about, jsonb_build_object('body', c.body, 'postId', c.post_id) as snapshot
+  comment: `select c.author_id as about, jsonb_build_object('body', c.body, 'postId', public_id_of('post', c.post_id)) as snapshot
             from comments c where c.id = $2 and can_view_comment($1, c.id)`,
 };
 
@@ -25,7 +26,7 @@ export function reports({ db, pack, checking }: Deps): Router {
   const router = Router();
   const input = z.strictObject({
     targetType: z.enum(['user', 'group', 'post', 'comment']),
-    targetId: z.guid(),
+    targetId: publicId,
     reason: z.enum(pack.content.reportReasons.map((r) => r.id)),
     note: z.string().trim().max(2000).default(''),
   });
@@ -34,14 +35,15 @@ export function reports({ db, pack, checking }: Deps): Router {
     const me = viewerOf(res).id;
     const r = parse(input, req.body);
     await rateLimit(db, `report:${me}`, 30, 3600);
-    const { rows } = await db.query<{ about: string | null; snapshot: unknown }>(targets[r.targetType], [me, r.targetId]);
+    const targetId = await internalId(db, r.targetType, r.targetId);
+    const { rows } = await db.query<{ about: string | null; snapshot: unknown }>(targets[r.targetType], [me, targetId]);
     const target = rows[0];
     if (!target) throw notFound();
     if (target.about === me && r.targetType !== 'group') throw new ApiError(400, 'cannot_target_self');
     await db.query(
       `insert into reports (reporter_id, target_type, target_id, about_user_id, reason, note, snapshot) values ($1, $2, $3, $4, $5, $6, $7)
        on conflict (reporter_id, target_type, target_id) where status = 'open' do nothing`,
-      [me, r.targetType, r.targetId, target.about, r.reason, r.note, target.snapshot]);
+      [me, r.targetType, targetId, target.about, r.reason, r.note, target.snapshot]);
     res.status(204).end();
   });
 
@@ -63,28 +65,28 @@ export function reports({ db, pack, checking }: Deps): Router {
     const [order, compare] = status === 'open' ? ['asc', '>'] : ['desc', '<'];
     const cursor = readCursor(req, status === 'open' ? 'oldest' : 'newest');
     const { rows } = await db.query(
-      `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar,
-              (select count(*)::int from reports s where s.target_type = r.target_type and s.target_id = r.target_id and s.status = r.status) as times, r.created_at::text as cursor_at, r.id as cursor_id
+      `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')},
+              (select count(*)::int from reports s where s.target_type = r.target_type and s.target_id = r.target_id and s.status = r.status) as times, r.created_at::text as cursor_at, r.public_id as cursor_id
        from reports r left join users a on a.id = r.about_user_id
        where r.status = $2 and ${notMine}
          and (r.status <> 'open' or not exists (select 1 from reports s where s.status = 'open' and s.target_type = r.target_type
               and s.target_id = r.target_id and (s.created_at, s.id) < (r.created_at, r.id)))
-         and (r.created_at, r.id) ${compare} ($3::timestamptz, $4::uuid)
-       order by r.created_at ${order}, r.id ${order} limit $5`, [viewerOf(res).id, status, cursor.at, cursor.id, PAGE_FETCH]);
+         and (r.created_at, r.public_id) ${compare} ($3::timestamptz, $4::text)
+       order by r.created_at ${order}, r.public_id ${order} limit $5`, [viewerOf(res).id, status, cursor.at, cursor.id, PAGE_FETCH]);
     res.json(page(rows, (r) => ({ ...summary(r), times: r.times })));
   });
   const summary = (r: Record<string, unknown>) => ({
-    id: r.id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target_id, createdAt: r.created_at,
-    about: r.about_user_id ? person({ id: r.about_user_id, handle: r.about_handle, display_name: r.about_name, avatar_id: r.about_avatar }) : null,
+    id: r.public_id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target, createdAt: r.created_at,
+    about: r.about_id ? person(r, 'about_') : null,
   });
 
   // Opening one shows the content, so it leaves a record.
   router.get('/mod/reports/:id', async (req, res) => {
     const me = viewerOf(res).id;
-    const id = idParam(req);
+    const id = await idParam(db, req, 'report');
     const report = await tx(db, async (q) => {
       const { rows } = await q.query(
-        `select r.*, a.handle as about_handle, a.display_name as about_name, a.avatar_id as about_avatar, p.id as p_id, p.handle as p_handle, p.display_name as p_name, p.avatar_id as p_avatar
+        `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')}, ${personColumns('p', 'by_')}
          from reports r left join users a on a.id = r.about_user_id left join users p on p.id = r.reporter_id
          where r.id = $2 and ${notMine}`, [me, id]);
       const row = rows[0];
@@ -94,23 +96,23 @@ export function reports({ db, pack, checking }: Deps): Router {
         `select 1 from moderation_log where actor_id = $1 and action = 'report_view' and target_id = $2 and created_at > now() - interval '1 hour'`, [me, id]);
       if (!seen.rowCount) await writeLog(q, { actor: me, action: 'report_view', targetType: 'report', target: id });
       const others = await q.query(
-        `select r.id, r.reason, r.note, r.created_at, p.id as p_id, p.handle, p.display_name, p.avatar_id from reports r left join users p on p.id = r.reporter_id
+        `select r.public_id as id, r.reason, r.note, r.created_at, ${personColumns('p', 'by_')} from reports r left join users p on p.id = r.reporter_id
          where r.target_type = $1 and r.target_id = $2 and r.status = $3 and r.id <> $4 and r.about_user_id is distinct from $5 order by r.created_at limit 50`, [row.target_type, row.target_id, row.status, id, me]);
-      const live = await q.query<{ live: boolean }>(
-        row.target_type === 'user' ? 'select deleted_at is null as live from users where id = $1'
-          : row.target_type === 'group' ? 'select deleted_at is null as live from groups where id = $1'
+      const live = await q.query<{ live: boolean; banner?: boolean }>(
+        row.target_type === 'user' ? 'select deleted_at is null as live, banner_id is not null as banner from users where id = $1'
+          : row.target_type === 'group' ? 'select deleted_at is null as live, banner_id is not null as banner from groups where id = $1'
           : `select deleted_at is null and removed_at is null as live from ${row.target_type === 'post' ? 'posts' : 'comments'} where id = $1`, [row.target_id]);
       const about = await q.query(
         `select role, deleted_at is not null as deleted, not is_active(id) and deleted_at is null as banned from users where id = $1`, [row.about_user_id]);
-      return { ...row, others: others.rows, live: live.rows[0]?.live ?? false, standing: about.rows[0] ?? null };
+      return { ...row, others: others.rows, live: live.rows[0]?.live ?? false, banner: live.rows[0]?.banner ?? false, standing: about.rows[0] ?? null };
     });
     res.json({
       ...summary(report), note: report.note, content: report.snapshot, handledAt: report.handled_at,
-      stillThere: report.live,
+      stillThere: report.live, hasBanner: report.banner,
       aboutStanding: report.standing && { role: report.standing.role, banned: report.standing.banned, deleted: report.standing.deleted },
-      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: o.p_id ? person({ ...o, id: o.p_id }) : null })),
+      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: o.by_id ? person(o, 'by_') : null })),
       // Nobody: the automatic check raised it.
-      reporter: report.p_id ? person({ id: report.p_id, handle: report.p_handle, display_name: report.p_name, avatar_id: report.p_avatar }) : null,
+      reporter: report.by_id ? person(report, 'by_') : null,
     });
   });
 
@@ -118,7 +120,7 @@ export function reports({ db, pack, checking }: Deps): Router {
   router.patch('/mod/reports/:id', async (req, res) => {
     const { status } = parse(z.strictObject({ status: z.enum(['actioned', 'dismissed']) }), req.body);
     const me = viewerOf(res).id;
-    const id = idParam(req);
+    const id = await idParam(db, req, 'report');
     await tx(db, async (q) => {
       const { rows } = await q.query<{ status: string; target_type: string; target_id: string }>(
         `select r.status, r.target_type, r.target_id from reports r where r.id = $2 and ${notMine} for update`, [me, id]);
@@ -148,7 +150,7 @@ export function reports({ db, pack, checking }: Deps): Router {
     router.post(`/mod/${t.table}/:id/remove`, async (req, res) => {
       const input = parse(reason, req.body);
       const { id: me, role } = viewerOf(res);
-      const id = idParam(req);
+      const id = await idParam(db, req, type);
       await tx(db, async (q: pg.PoolClient) => {
         const { rows } = await q.query(
           `select a.role as author_role from ${t.table} x join users a on a.id = x.author_id
@@ -163,13 +165,13 @@ export function reports({ db, pack, checking }: Deps): Router {
   router.post('/mod/groups/:id/remove', async (req, res) => {
     const input = parse(reason, req.body);
     const { id: me, role } = viewerOf(res);
-    const id = idParam(req);
+    const id = await idParam(db, req, 'group');
     await tx(db, async (q) => {
       const { rows } = await q.query(
         `select coalesce((select u.role from group_members m join users u on u.id = m.user_id where m.group_id = x.id and m.role = 'owner'), 'member') as author_role
          from groups x where x.id = $1 and x.deleted_at is null for update`, [id]);
       checkRank(rows[0], role);
-      await q.query('update groups set deleted_at = now() where id = $1', [id]);
+      await closeGroup(q, id);
       await writeLog(q, { actor: me, action: 'group_remove', targetType: 'group', target: id, reason: input.reason, group: id });
     });
     res.status(204).end();

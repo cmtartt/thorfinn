@@ -52,12 +52,12 @@ test('a banned person can still delete their account', async () => {
   const [mod, target] = [await t.join('mod', 'moderator'), await t.join()];
   await t.call(mod, 'PUT', `/mod/users/${target.id}/ban`, ban);
   assert.equal((await t.call(target, 'DELETE', '/me')).status, 204);
-  assert.equal((await t.db.query('select 1 from bans where user_id = $1', [target.id])).rowCount, 1, 'the record stays');
+  assert.equal((await t.db.query('select 1 from bans where user_id = $1', [target.uid])).rowCount, 1, 'the record stays');
 });
 
 test('a ban with an end date runs out, and does not block a new one', async () => {
   const [mod, target] = [await t.join('mod', 'moderator'), await t.join()];
-  await t.db.query(`insert into bans (user_id, reason, issued_by, expires_at) values ($1, 'x', $2, now() - interval '1 minute')`, [target.id, mod.id]);
+  await t.db.query(`insert into bans (user_id, reason, issued_by, expires_at) values ($1, 'x', $2, now() - interval '1 minute')`, [target.uid, mod.uid]);
   assert.equal((await t.call(target, 'GET', '/me')).status, 200);
   assert.equal((await t.call(mod, 'PUT', `/mod/users/${target.id}/ban`, ban)).status, 204);
   assert.equal((await t.call(target, 'GET', '/me')).status, 403);

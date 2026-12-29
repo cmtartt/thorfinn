@@ -52,8 +52,8 @@ test('a block always wins over a follow or request sent at the same moment', asy
     await Promise.all([
       t.call(b, 'PUT', `/users/${a.id}/follow`), t.call(a, 'PUT', `/users/${b.id}/block`), t.call(b, 'PUT', `/users/${a.id}/friend`),
     ]);
-    assert.equal((await t.db.query('select 1 from follows where followed_id = $1', [a.id])).rowCount, 0);
-    assert.equal((await t.db.query('select 1 from friendships where $1 in (user_low_id, user_high_id)', [a.id])).rowCount, 0);
+    assert.equal((await t.db.query('select 1 from follows where followed_id = $1', [a.uid])).rowCount, 0);
+    assert.equal((await t.db.query('select 1 from friendships where $1 in (user_low_id, user_high_id)', [a.uid])).rowCount, 0);
   }
 });
 
@@ -83,7 +83,7 @@ test('long lists page through everyone exactly once', async () => {
   const fans = [];
   for (let i = 0; i < 45; i++) fans.push(await t.join('fan'));
   // One statement gives them all the same time: the hardest case for paging.
-  await t.db.query('insert into follows (follower_id, followed_id) select unnest($1::uuid[]), $2', [fans.map((f) => f.id), star.id]);
+  await t.db.query('insert into follows (follower_id, followed_id) select unnest($1::uuid[]), $2', [fans.map((f) => f.uid), star.uid]);
   const seen: string[] = [];
   let cursor: string | null = '';
   let pages = 0;

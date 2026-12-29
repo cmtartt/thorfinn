@@ -7,20 +7,21 @@ import { useMe } from '../../../lib/session.tsx';
 import { monthYear, t, when } from '../../../lib/text.ts';
 import { Button, Empty, Loading, Row, Rule, Screen, space, Txt } from '../../../ui/kit.tsx';
 import { BanButton, Mark, RemoveSheet, roleName, RolePicker } from '../../../ui/moderation.tsx';
-import { Avatar } from '../../../ui/people.tsx';
+import { Avatar, Banner } from '../../../ui/people.tsx';
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useMe();
   const { data: p, error, reload } = useLoad<StaffProfile>(`/mod/users/${id}`);
   const back = useBack('/moderate');
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState<'avatar' | 'banner' | null>(null);
   if (me.role === 'member' || error) return <Screen><Empty title={t('not_found_title')} body={t('not_found')} /></Screen>;
   if (!p) return <Screen><Loading /></Screen>;
   const allowed = p.id !== me.id && (p.role === 'member' || me.role === 'admin');
   return (
     <Screen>
       <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
+      <Banner id={p.bannerId} />
       <Row gap={space.l} style={{ alignItems: 'flex-start' }}>
         <Avatar person={p} size={64} />
         <View style={{ flex: 1 }}>
@@ -34,7 +35,8 @@ export default function PersonScreen() {
       {p.reports ? <Txt>{t('report_counts', p.reports)}</Txt> : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <BanButton person={p} onDone={reload} />
-        {allowed && p.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(true)} /> : null}
+        {allowed && p.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving('avatar')} /> : null}
+        {allowed && p.bannerId ? <Button icon="delete-outline" label={t('banner_remove')} onPress={() => setRemoving('banner')} /> : null}
       </Row>
       <RolePicker person={p} onDone={reload} />
       <Rule />
@@ -47,7 +49,7 @@ export default function PersonScreen() {
           </View>
         ))}
       </View>
-      {removing ? <RemoveSheet path={`/mod/users/${id}/avatar/remove`} onClose={() => setRemoving(false)} onDone={() => { setRemoving(false); void reload(); }} /> : null}
+      {removing ? <RemoveSheet path={`/mod/users/${id}/${removing}/remove`} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void reload(); }} /> : null}
     </Screen>
   );
 }

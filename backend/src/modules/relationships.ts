@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type pg from 'pg';
 import { lockPair, tx } from '../db.ts';
 import { ApiError, idParam, notFound, page, PAGE_FETCH, rateLimit, readCursor, viewerOf, type Deps } from '../http.ts';
-import { person } from './accounts.ts';
+import { person, personColumns } from '../people.ts';
 
 export function relationships({ db }: Deps): Router {
   const router = Router();
@@ -11,7 +11,7 @@ export function relationships({ db }: Deps): Router {
   const between = (work: (q: pg.PoolClient, me: string, them: string, res: Response) => Promise<unknown>) =>
     async (req: Request, res: Response) => {
       const me = viewerOf(res).id;
-      const them = idParam(req);
+      const them = await idParam(db, req, 'user');
       if (me === them) throw new ApiError(400, 'cannot_target_self');
       const body = await tx(db, async (q) => {
         await lockPair(q, me, them);
@@ -110,11 +110,11 @@ export function relationships({ db }: Deps): Router {
     router.get(path, async (req, res) => {
       const cursor = readCursor(req);
       const { rows } = await db.query(
-        `select u.id, u.handle, u.display_name, u.avatar_id, r.created_at::text as cursor_at, u.id as cursor_id ${list.extra ?? ''}
+        `select ${personColumns('u')}, r.created_at::text as cursor_at, u.public_id as cursor_id ${list.extra ?? ''}
          from ${list.from} r join users u on u.id = ${list.who}
          where ${list.where} and ${list.showHidden ? 'u.deleted_at is null' : 'can_view_profile($1, u.id)'}
-           and (r.created_at, u.id) < ($2::timestamptz, $3::uuid)
-         order by r.created_at desc, u.id desc limit $4`, [viewerOf(res).id, cursor.at, cursor.id, PAGE_FETCH]);
+           and (r.created_at, u.public_id) < ($2::timestamptz, $3::text)
+         order by r.created_at desc, u.public_id desc limit $4`, [viewerOf(res).id, cursor.at, cursor.id, PAGE_FETCH]);
       res.json(page(rows, (r) => ({ ...person(r), ...(r.direction ? { direction: r.direction } : {}) })));
     });
   }

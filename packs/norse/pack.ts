@@ -19,6 +19,10 @@ const pack: SitePack = {
     friend: 'Friend', friends: 'Friends', follow: 'Follow', following: 'Following', followers: 'Followers',
     block: 'Block', mute: 'Mute', report: 'Report', feed: 'Home',
   },
+  reactions: [
+    { id: 'like', label: 'Like', icon: 'thumb-up' }, { id: 'cheers', label: 'Cheers', emoji: '\u{1F37B}' },
+    { id: 'sad', label: 'Sad', emoji: '\u{1F622}' }, { id: 'angry', label: 'Angry', emoji: '\u{1F620}' },
+  ],
   messages: {},
   content: {
     welcome: 'Welcome. This is an early test of a home for Norse pagans online.',

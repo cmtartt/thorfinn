@@ -9,7 +9,7 @@ import { t, words } from '../../lib/text.ts';
 import { Button, Confirm, Empty, Field, IconButton, Loading, Problem, Row, Screen, Segments, Sheet, space, Txt, useColors } from '../../ui/kit.tsx';
 import { kindWords, PostsBy } from '../../ui/lists.tsx';
 import { Manage, Members } from '../../ui/manage.tsx';
-import { ReportSheet } from '../../ui/people.tsx';
+import { Banner, ReportSheet } from '../../ui/people.tsx';
 
 const WEEK = 7 * 86_400_000;
 
@@ -31,6 +31,7 @@ export default function GroupScreen() {
   return (
     <Screen>
       <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
+      <Banner id={group.bannerId} />
       <View style={{ borderRadius: look.cornerRadius * 2, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
         <View style={{ height: 12, backgroundColor: color }} />
         <View style={{ padding: space.l, gap: space.m }}>

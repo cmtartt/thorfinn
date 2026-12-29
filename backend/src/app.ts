@@ -10,8 +10,10 @@ import { invites } from './modules/invites.ts';
 import { moderation } from './modules/moderation.ts';
 import { media } from './modules/media.ts';
 import { posts } from './modules/posts.ts';
+import { reactions } from './modules/reactions.ts';
 import { relationships } from './modules/relationships.ts';
 import { reports } from './modules/reports.ts';
+import { apiToken, tokens } from './modules/tokens.ts';
 
 export function createApp(deps: Deps): Express {
   const app = express();
@@ -40,8 +42,8 @@ export function createApp(deps: Deps): Express {
   const v1 = express.Router();
   v1.use(signup(deps));
   // Everything below this line needs a member in good standing.
-  v1.use(signedIn(deps), member(deps));
-  v1.use(accounts(deps), relationships(deps), posts(deps), feed(deps), media(deps), reports(deps), moderation(deps));
+  v1.use(apiToken(deps), signedIn(deps), member(deps));
+  v1.use(accounts(deps), relationships(deps), posts(deps), reactions(deps), feed(deps), media(deps), reports(deps), moderation(deps), tokens(deps));
   if (deps.pack.settings.inviteOnly) v1.use(invites(deps));
   // Optional features. When a site's pack turns one off, its addresses simply don't exist.
   const { features } = deps.pack.settings;

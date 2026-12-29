@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Image, Platform, View } from 'react-native';
 import pack from '@site-pack';
+import type { MessageKey } from '../../../packs/messages.ts';
 import { api, loadPicture, type Role, type StaffPerson, type Target } from '../lib/api.ts';
 import { useAction } from '../lib/data.ts';
 import { useMe } from '../lib/session.tsx';
@@ -72,15 +73,15 @@ export function RolePicker({ person, onDone }: { person: StaffPerson; onDone: ()
   );
 }
 
-export function ReportedPicture({ id }: { id: string }) {
+export function ReportedPicture({ id, wide }: { id: string; wide?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => { let current = true; void loadPicture(id).then((u) => { if (current) setUrl(u); }); return () => { current = false; }; }, [id]);
-  return url ? <Image source={{ uri: url }} alt="" style={{ width: 160, height: 160, borderRadius: 80 }} /> : null;
+  return url ? <Image source={{ uri: url }} alt="" style={wide ? { width: '100%', aspectRatio: 3 } : { width: 160, height: 160, borderRadius: 80 }} /> : null;
 }
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, name = 'copy_code' }: { text: string; name?: MessageKey }) {
   const [done, setDone] = useState(false);
   if (Platform.OS !== 'web') return null;
-  return <Button icon={done ? 'check' : 'content-copy'} label={t(done ? 'code_copied' : 'copy_code')} onPress={() => { navigator.clipboard.writeText(text).then(() => setDone(true), () => {}); }} />;
+  return <Button icon={done ? 'check' : 'content-copy'} label={t(done ? 'code_copied' : name)} onPress={() => { navigator.clipboard.writeText(text).then(() => setDone(true), () => {}); }} />;
 }
 export const Mark = ({ children }: { children: string }) => <Txt kind="small" tone="danger" style={{ fontWeight: '700' }}>{children}</Txt>;

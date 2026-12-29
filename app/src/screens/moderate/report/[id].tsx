@@ -27,12 +27,13 @@ export default function ReportScreen() {
   const standing = r.aboutStanding;
   // Only admins act on other staff.
   const allowed = !standing || standing.role === 'member' || me.role === 'admin';
+  const banner = typeof r.content.bannerId === 'string' ? r.content.bannerId : null;
   const picture = typeof r.content.avatarId === 'string' ? r.content.avatarId : null;
   return (
     <Screen>
       <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
       <View><Txt kind="title">{reasonName(r.reason)}</Txt><Txt tone="mutedText">{`${t('report_heading', { what: what.toLowerCase() })} \u00b7 ${when(r.createdAt)}`}</Txt></View>
-      <Content r={r} picture={picture} />
+      <Content r={r} picture={picture} banner={banner} />
       {r.about ? (
         <View>
           <PersonRow person={r.about} note={standing?.deleted ? t('deleted_mark') : undefined}>
@@ -45,6 +46,7 @@ export default function ReportScreen() {
         <Row style={{ flexWrap: 'wrap' }}>
           {r.targetType !== 'user' && r.stillThere ? <Button icon="delete-outline" label={t('remove_it', { what: what.toLowerCase() })} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/remove`)} /> : null}
           {r.targetType === 'user' && r.stillThere && picture && r.about?.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(`/mod/users/${r.targetId}/avatar/remove`)} /> : null}
+          {r.hasBanner && banner && r.stillThere ? <Button icon="delete-outline" label={t('banner_remove')} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/banner/remove`)} /> : null}
           {r.about && standing && !standing.deleted ? <BanButton person={{ ...r.about, role: standing.role, banned: standing.banned }} onDone={done} /> : null}
         </Row>
       ) : <Txt tone="mutedText">{t('error_admins_only')}</Txt>}
@@ -75,7 +77,7 @@ export default function ReportScreen() {
 }
 
 /** What was reported, as plain text: links are shown but not clickable. */
-function Content({ r, picture }: { r: Report; picture: string | null }) {
+function Content({ r, picture, banner }: { r: Report; picture: string | null; banner: string | null }) {
   const c = useColors();
   const radius = useRadius();
   const settings = (r.content.settings ?? {}) as Record<string, unknown>;
@@ -83,6 +85,7 @@ function Content({ r, picture }: { r: Report; picture: string | null }) {
     settings.rules, settings.welcome, settings.ownerTitle, settings.moderatorTitle].filter((x): x is string => typeof x === 'string' && x !== '');
   return (
     <View style={{ gap: space.m, padding: space.l, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius }}>
+      {banner ? <ReportedPicture id={banner} wide /> : null}
       {picture ? <ReportedPicture id={picture} /> : null}
       {lines.map((line, i) => <Txt key={i} selectable>{line}</Txt>)}
       <Txt kind="small" tone="mutedText">{t('report_as_it_was')}</Txt>

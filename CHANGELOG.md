@@ -4,6 +4,15 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-19 (2026-12-29)
+- Links and the API now use short IDs of 11 letters and digits. They are random, so nobody can guess or count through them. **Old links to posts, profiles, groups and kindreds stop working**
+- Reactions on posts and comments. The set is in the pack, under `reactions`. Everyone sees the counts, nobody sees who reacted, and reactions never change the order of a feed
+- Home has two tabs: Following (you and the people you follow) and Firehose (every post you may see, newest first). Reading far back in the Firehose is limited, to slow down copying the whole site
+- "Started a new group" no longer shows on Home
+- Banners for people, groups and kindreds. Only the owner sets one. A banner is reported with its profile or group, and moderators can remove it
+- API tokens for admins, under Settings. A token acts as the admin who made it, but can't moderate, manage the account or make more tokens. It stops for good if they are banned or no longer an admin. What tokens may do is in `packs/api.ts`, and the site shows it at `/api`
+- To update: back up first, keep your own `deploy/site.conf`, and merge the `reactions` block into your own `packs/norse/pack.ts`. On your computer, migrate; on AWS, `ship.sh` does that for you
+
 ## rc-18 (2026-12-27)
 - Automatic check (off until you turn it on): a small AI model reads new posts and comments that every member can see, and asks a moderator to look at some. It never acts by itself. See "The automatic check" in `deploy/GUIDE.md`
 - It only runs while Amazon Bedrock is set to keep no data. If that changes, it stops and emails you

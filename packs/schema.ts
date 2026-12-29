@@ -88,6 +88,14 @@ export const sitePackSchema = z.strictObject({
     friend: word, friends: word, follow: word, following: word, followers: word,
     block: word, mute: word, report: word, feed: word,
   }),
+  // How members can react to posts and comments, in the order shown. An empty list turns reactions off.
+  // Keep the id when renaming one: it's what is stored. Reactions that are taken out stop showing.
+  reactions: z.array(z.strictObject({
+    id: z.string().regex(/^[a-z_]{2,20}$/), label: word,
+    icon: z.string().regex(/^[a-z0-9-]+$/).optional(), // a Material Icons name
+    emoji: z.string().min(1).max(16).optional(),
+  }).refine((r) => !r.icon !== !r.emoji, 'needs an icon or an emoji, not both')).max(8)
+    .refine((list) => new Set(list.map((r) => r.id)).size === list.length, 'each id can be used once'),
   // Optional replacements for the app's standard sentences; see messages.ts.
   messages: z.partialRecord(z.enum(Object.keys(defaultMessages) as [MessageKey, ...MessageKey[]]), z.string().min(1).max(500)),
   content: z.strictObject({

@@ -14,9 +14,9 @@ export interface Outcome { checked: number; flagged: number; stopped: null | { k
 
 // Only what every member can already see, checked again right before sending. Friends-only and group posts never match.
 const readable = {
-  post: `select p.author_id as about, p.body, p.link_url, jsonb_build_object('body', p.body, 'linkUrl', p.link_url, 'audience', p.audience, 'groupId', p.group_id) as snapshot
+  post: `select p.author_id as about, p.body, p.link_url, jsonb_build_object('body', p.body, 'linkUrl', p.link_url, 'audience', p.audience, 'groupId', public_id_of('group', p.group_id)) as snapshot
          from posts p where p.id = $1 and p.audience = 'everyone' and p.deleted_at is null and p.removed_at is null and is_active(p.author_id)`,
-  comment: `select c.author_id as about, c.body, null as link_url, jsonb_build_object('body', c.body, 'postId', c.post_id) as snapshot
+  comment: `select c.author_id as about, c.body, null as link_url, jsonb_build_object('body', c.body, 'postId', public_id_of('post', c.post_id)) as snapshot
             from comments c join posts p on p.id = c.post_id where c.id = $1 and p.audience = 'everyone' and c.deleted_at is null and c.removed_at is null
               and p.deleted_at is null and p.removed_at is null and is_active(c.author_id)`,
 };

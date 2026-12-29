@@ -65,3 +65,8 @@ export function useAction() {
   }, []);
   return { busy, error, run, clear: useCallback(() => setError(null), []) };
 }
+
+/** Tells the main page that someone chose it from the menu, which is different from coming back to it. */
+const homeListeners = new Set<() => void>();
+export const goHome = () => homeListeners.forEach((f) => f());
+export const onHome = (listener: () => void) => { homeListeners.add(listener); return () => { homeListeners.delete(listener); }; };

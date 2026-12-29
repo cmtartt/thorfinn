@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { TOKEN_PREFIX } from '../../packs/api.ts';
 import { privacyVersion } from '../../packs/privacy.ts';
-import { ApiError, type Deps, type Role } from './http.ts';
+import { ApiError, type Deps, type Role, type Viewer } from './http.ts';
 
 /** The sign-in service, kept behind this small interface so it can be swapped. */
 export interface IdentityProvider {
@@ -18,7 +19,7 @@ export const SESSION_COOKIE = '__Host-session';
 export const REFRESH_COOKIE = '__Host-refresh';
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-function bearer(req: Request): string | undefined {
+export function bearer(req: Request): string | undefined {
   return /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
 }
 export function cookie(req: Request, name = SESSION_COOKIE): string | undefined {
@@ -31,7 +32,10 @@ export function cookie(req: Request, name = SESSION_COOKIE): string | undefined 
 
 /** Establishes who is signed in with the identity service. They may not have an account yet. */
 export const signedIn = ({ identity, pack }: Deps): RequestHandler => async (req, res, next) => {
+  if (res.locals.viaToken) return next(); // apiToken has already said who this is
   const token = bearer(req);
+  // Signing up, web sessions and deleting an account take a real sign-in, never an API token.
+  if (token?.startsWith(TOKEN_PREFIX)) throw new ApiError(403, 'not_for_tokens');
   const fromCookie = token ? undefined : cookie(req);
   if (!token && !fromCookie) throw new ApiError(401, 'sign_in_required');
   // Browsers send cookies by themselves, so a change must provably come from our own site.
@@ -74,7 +78,8 @@ export const member = ({ db, pack }: Deps, options: { evenIfBanned?: boolean; ev
     }
     // The privacy note changed since they last agreed to it, so they read the new one first.
     if (account.privacy_version !== note && !options.evenIfUnconfirmed) throw new ApiError(403, 'privacy_unconfirmed');
-    res.locals.viewer = { id: account.id, role: account.role };
+    const viaToken = res.locals.viaToken === true;
+    res.locals.viewer = { id: account.id, role: viaToken ? 'member' : account.role, viaToken } satisfies Viewer;
     next();
   };
 };

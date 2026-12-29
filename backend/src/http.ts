@@ -6,7 +6,8 @@ import type { Db, Queryable } from './db.ts';
 import type { Storage } from './storage.ts';
 
 export type Role = 'member' | 'moderator' | 'admin';
-export interface Viewer { id: string; role: Role }
+/** `viaToken`: this is a program using an API token, whose `role` is always member, so staff tools stay shut. */
+export interface Viewer { id: string; role: Role; viaToken: boolean }
 export interface Deps { db: Db; pack: SitePack; identity: IdentityProvider; storage: Storage; checking?: boolean }
 
 /** Errors carry a code, never a sentence. The app turns codes into the site's own wording. */
@@ -33,12 +34,23 @@ export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T
   });
 }
 
-const uuid = z.guid();
+// People see short random IDs. The UUIDs behind them never leave the server. -----------------
+
+export const publicId = z.string().regex(/^[0-9A-Za-z]{11}$/);
+const tables = { user: 'users', group: 'groups', post: 'posts', comment: 'comments', media: 'media', report: 'reports', invite: 'invites', token: 'api_tokens' } as const;
+export type IdKind = keyof typeof tables;
+const NOTHING = '00000000-0000-0000-0000-000000000000';
+
+/** The UUID behind a short ID. An unknown one gives a UUID that matches nothing, so "missing" and "hidden" get the same answer. */
+export async function internalId(q: Queryable, kind: IdKind, id: string): Promise<string> {
+  const { rows } = await q.query<{ id: string }>(`select id from ${tables[kind]} where public_id = $1`, [id]);
+  return rows[0]?.id ?? NOTHING;
+}
 /** Reads an ID from the path. A malformed ID gets the same answer as a missing item. */
-export function idParam(req: Request, name = 'id'): string {
-  const result = uuid.safeParse(req.params[name]);
+export async function idParam(q: Queryable, req: Request, kind: IdKind, name = 'id'): Promise<string> {
+  const result = publicId.safeParse(req.params[name]);
   if (!result.success) throw notFound();
-  return result.data.toLowerCase();
+  return internalId(q, kind, result.data);
 }
 
 export function viewerOf(res: Response): Viewer {
@@ -57,14 +69,14 @@ export const requireRole = (role: Role): RequestHandler => (_req: Request, res: 
 
 const PAGE = 20;
 export interface Cursor { at: string; id: string }
-const cursorSchema = z.object({ at: z.string().regex(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?[+-]\d\d(:\d\d)?$/), id: uuid });
+const cursorSchema = z.object({ at: z.string().regex(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?[+-]\d\d(:\d\d)?$/), id: publicId });
 
 export function readCursor(req: Request, order: 'newest' | 'oldest' = 'newest'): Cursor {
   const raw = req.query.cursor;
   if (raw === undefined) {
     return order === 'newest'
-      ? { at: 'infinity', id: 'ffffffff-ffff-ffff-ffff-ffffffffffff' }
-      : { at: '-infinity', id: '00000000-0000-0000-0000-000000000000' };
+      ? { at: 'infinity', id: '' }
+      : { at: '-infinity', id: '' };
   }
   try {
     return cursorSchema.parse(JSON.parse(Buffer.from(String(raw), 'base64url').toString()));
@@ -73,7 +85,7 @@ export function readCursor(req: Request, order: 'newest' | 'oldest' = 'newest'):
   }
 }
 
-/** Queries select `cursor_at` (created_at as text, to keep microseconds) and `cursor_id`. */
+/** Queries select `cursor_at` (created_at as text, to keep microseconds) and `cursor_id` (the public ID: people can read a cursor). */
 export function page<R extends { cursor_at: string; cursor_id: string }, T>(rows: R[], shape: (row: R) => T) {
   const items = rows.slice(0, PAGE);
   const last = items.at(-1);
