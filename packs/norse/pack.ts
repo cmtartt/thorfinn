@@ -6,7 +6,7 @@ import peat from './themes/peat.ts'; // the theme this site uses
 const pack: SitePack = {
   identity: {
     name: 'Project: Thorfinn Alpha', shortName: 'Thorfinn',
-    webOrigin: 'https://norse.example.com', emailSender: 'hello@norse.example.com',
+    webOrigin: 'https://thorfinn.everheartempire.com', emailSender: 'empress@everheartempire.com',
   },
   look: peat.look,
   // Sourced by the site's owner, never generated. Files go in this pack's art/ folder.
@@ -29,6 +29,7 @@ const pack: SitePack = {
       'Disagree about lore and practice without attacking the person.',
       'AI-made posts are allowed, and we don\u2019t judge their quality. What you post is on your reputation, and others are free to say what they think of it. Groups and kindreds may set stricter rules for their own space.',
       'Using AI is never an excuse. Harassment, impersonation, spam, faked images of real people and folkism break the rules however they were made.',
+      'Don\'t be a jerk.',
     ],
     reportReasons: [
       { id: 'folkism', label: 'Folkism, racism or extremism' },
@@ -38,8 +39,8 @@ const pack: SitePack = {
       { id: 'spam', label: 'Spam or scams' },
       { id: 'other', label: 'Something else' },
     ],
-    privacyNote: 'DRAFT: replace before inviting anyone. Cover what is stored, who can see it, and deletion times.',
-    officialAccountHandle: 'norse_team', appealContact: 'appeals@norse.example.com',
+    privacyNote: 'This is Alpha software. Until further notice, consider all data stored here potentially leaky and do not store anything here that you would not like seeing in a debug data dump.',
+    officialAccountHandle: 'norse_team', appealContact: 'empress@everheartempire.com',
     starterGroups: [
       { name: 'Introductions', description: 'New here? Say hello.' },
       { name: 'Bl\u00f3ts and gatherings', description: 'Plan and share rituals and meetups.' },
