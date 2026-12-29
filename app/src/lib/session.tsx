@@ -6,7 +6,7 @@ export type Session =
   | { state: 'signed_out'; deleted?: boolean }
   | { state: 'banned'; reason: string; appealTo: string }
   | { state: 'ready'; me: Me };
-interface Value { session: Session; refresh: () => Promise<void>; quietRefresh: () => void; signOut: () => Promise<void> }
+interface Value { session: Session; refresh: () => Promise<void>; quietRefresh: () => Promise<boolean>; signOut: () => Promise<void> }
 
 const Context = createContext<Value | null>(null);
 export function useSession(): Value { return useContext(Context)!; }
@@ -35,8 +35,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forgetPictures();
     setSession({ state: 'signed_out' });
   }, []);
-  // Updates the counts of what's waiting. A hiccup here isn't worth interrupting anyone for.
-  const quietRefresh = useCallback(() => { api<Me>('GET', '/me').then((me) => setSession((s) => (s.state === 'ready' ? { state: 'ready', me } : s)), () => {}); }, []);
+  // Updates the counts of what's waiting. A hiccup here isn't worth interrupting anyone for. Says whether it worked.
+  const quietRefresh = useCallback(() => api<Me>('GET', '/me').then((me) => { setSession((s) => (s.state === 'ready' ? { state: 'ready', me } : s)); return true; }, () => false), []);
   useEffect(() => { listenForSessionChange(apply); void refresh(); }, [apply, refresh]);
   return <Context value={{ session, refresh, quietRefresh, signOut }}>{children}</Context>;
 }

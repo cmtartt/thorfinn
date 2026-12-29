@@ -8,6 +8,7 @@ import { privacyVersion } from '../../packs/privacy.ts';
 import { createApp } from '../src/app.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
 import { internalId, type IdKind } from '../src/http.ts';
+import { startLive, type LiveOptions } from '../src/live.ts';
 import { localStorage } from '../src/storage.ts';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
@@ -24,7 +25,7 @@ function noUuids(what: string, text: string, next: unknown) {
 }
 
 /** A real server on a brand-new real database for each test file. */
-export function setup(adjust: (pack: SitePack) => void = () => {}) {
+export function setup(adjust: (pack: SitePack) => void = () => {}, live?: LiveOptions) {
   const name = `test_${randomUUID().replaceAll('-', '')}`;
   const pack = structuredClone(loadPack());
   adjust(pack);
@@ -38,7 +39,7 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
   };
   const folder = `${tmpdir()}/${name}`;
   const storage = localStorage(folder);
-  let root: Db; let db: Db; let server: Server; let base = ''; let n = 0;
+  let root: Db; let db: Db; let server: Server; let stopLive = async () => {}; let base = ''; let n = 0;
 
   before(async () => {
     root = connect(adminUrl, 1);
@@ -47,12 +48,15 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
     url.pathname = `/${name}`;
     db = connect(url.href, 10);
     await migrate(db, new URL('../migrations/', import.meta.url));
-    server = createApp({ db, pack, identity, storage, checking: true }).listen(0, '127.0.0.1');
+    const deps = { db, pack, identity, storage, checking: true };
+    server = createApp(deps).listen(0, '127.0.0.1');
+    if (live) stopLive = startLive(deps, server, live);
     await new Promise((done) => server.once('listening', done));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   after(async () => {
     server?.close();
+    await stopLive();
     await db?.end();
     await root?.query(`drop database if exists ${name} with (force)`);
     await root?.end();
@@ -61,6 +65,7 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
 
   const t = {
     pack, identity, storage, erasedIdentities,
+    stopLive: () => stopLive(),
     get base() { return base; },
     get db() { return db; },
     async raw(method: string, path: string, headers: Record<string, string> = {}, body?: unknown): Promise<Reply> {

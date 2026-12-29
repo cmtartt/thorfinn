@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 import { productionDeps, startProductionChecks } from './config.ts';
+import { startLive } from './live.ts';
 
 const deps = productionDeps();
 const server = createServer(createApp(deps));
+const stopLive = startLive(deps, server);
 const stopChecks = startProductionChecks(deps);
 const port = Number(process.env.PORT ?? 8080);
 
@@ -20,8 +22,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     if (stopping) return;
     stopping = true;
     setTimeout(() => process.exit(1), 20_000).unref(); // don't hang forever on a stuck request
-    const checksDone = stopChecks();
-    server.close(() => { void checksDone.then(() => deps.db.end()).then(() => process.exit(0)); });
+    const done = Promise.all([stopChecks(), stopLive()]); // live connections would otherwise hold up the close
+    server.close(() => { void done.then(() => deps.db.end()).then(() => process.exit(0)); });
     server.closeIdleConnections();
   });
 }

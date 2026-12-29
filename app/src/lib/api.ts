@@ -89,6 +89,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   const { error } = await res.clone().json().catch(() => ({ error: '' }));
   return error === 'sign_in_required' && (await renew()) ? go() : res;
 }
+/** The live connection. The browser sends the session cookie with it; test sign-in has no cookie and offers its token instead. */
+export const openLive = () => new WebSocket(`${(BASE || location.origin).replace(/^http/, 'ws')}/v1/live`, testToken ? ['live', `bearer.${testToken}`] : ['live']);
 /** Hands fresh tokens to the server, which keeps them in cookies that page scripts can't read. */
 export async function startSession(accessToken: string, refreshToken: string): Promise<void> {
   const res = await fetch(`${BASE}/v1/session`, {

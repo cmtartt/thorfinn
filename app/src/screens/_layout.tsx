@@ -2,11 +2,12 @@ import { Link, Stack, usePathname, type Href } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import pack from '@site-pack';
 import { SessionProvider, useMe, useSession } from '../lib/session.tsx';
 import { goHome } from '../lib/data.ts';
+import { startLive } from '../lib/live.ts';
 import { AppearanceProvider } from '../lib/look.tsx';
 import { t, words } from '../lib/text.ts';
 import { Toys } from '../ui/toys.tsx';
@@ -40,12 +41,9 @@ function Shell() {
   const me = useMe();
   const path = usePathname();
   const { quietRefresh } = useSession();
-  useEffect(() => { quietRefresh(); }, [path, quietRefresh]);
-  // So the bell notices things while someone stays on one page. Nothing is asked while the app is in the background.
-  useEffect(() => {
-    const timer = setInterval(() => { if (AppState.currentState === 'active') quietRefresh(); }, 60_000);
-    return () => clearInterval(timer);
-  }, [quietRefresh]);
+  useEffect(() => { void quietRefresh(); }, [path, quietRefresh]);
+  // So the bell notices things while someone stays on one page.
+  useEffect(() => startLive(quietRefresh), [quietRefresh]);
   const { features } = pack.settings;
   const items: { href: Href; label: string; icon: IconName; count?: number }[] = [
     // On a phone the bell is at the top of Home, for lack of room here.
