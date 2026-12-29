@@ -1,4 +1,5 @@
 // The automatic check. It only ever answers "should a person look at this?", and a yes becomes a report.
+import { reported } from './notify.ts';
 import { tx, type Db } from './db.ts';
 
 export interface Flag { reason: string; why: string }
@@ -64,9 +65,11 @@ export async function runChecks(db: Db, checker: Checker, options: { dailyLimit:
     }
     await tx(db, async (q) => {
       const done = await q.query(`update checks set state = $3, checked_at = now() where target_type = $1 and target_id = $2 and state = 'waiting'`, [...key, flag ? 'flagged' : 'clear']);
-      if (done.rowCount && flag) await q.query(
+      if (!done.rowCount || !flag) return;
+      await q.query(
         `insert into reports (reporter_id, target_type, target_id, about_user_id, reason, note, snapshot) values (null, $1, $2, $3, $4, $5, $6)`,
         [...key, found.about, flag.reason, flag.why, found.snapshot]);
+      await reported(q, found.about, null);
     });
     out.checked++;
     if (flag) out.flagged++;

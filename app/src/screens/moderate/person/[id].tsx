@@ -7,7 +7,7 @@ import { useMe } from '../../../lib/session.tsx';
 import { monthYear, t, when } from '../../../lib/text.ts';
 import { Button, Empty, Loading, Row, Rule, Screen, space, Txt } from '../../../ui/kit.tsx';
 import { BanButton, Mark, RemoveSheet, roleName, RolePicker } from '../../../ui/moderation.tsx';
-import { Avatar, Banner } from '../../../ui/people.tsx';
+import { Avatar, Banner, BotMark } from '../../../ui/people.tsx';
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,7 +25,7 @@ export default function PersonScreen() {
       <Row gap={space.l} style={{ alignItems: 'flex-start' }}>
         <Avatar person={p} size={64} />
         <View style={{ flex: 1 }}>
-          <Txt kind="title">{p.displayName}</Txt>
+          <Row style={{ flexWrap: 'wrap' }}><Txt kind="title">{p.displayName}</Txt>{p.bot ? <BotMark /> : null}</Row>
           <Txt tone="mutedText">{`@${p.handle} \u00b7 ${roleName(p.role)}`}</Txt>
           <Txt kind="small" tone="mutedText">{t('joined', { date: monthYear(p.joinedAt) })}</Txt>
           {p.banned ? <Mark>{t('banned_mark')}</Mark> : null}

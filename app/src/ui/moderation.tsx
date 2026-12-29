@@ -7,23 +7,28 @@ import { api, loadPicture, type Role, type StaffPerson, type Target } from '../l
 import { useAction } from '../lib/data.ts';
 import { useMe } from '../lib/session.tsx';
 import { t, words } from '../lib/text.ts';
-import { Button, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt } from './kit.tsx';
+import { Button, Choice, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt } from './kit.tsx';
 
 export const targetName = (type: Target) => t(`target_${type}`);
 export const reasonName = (id: string) => pack.content.reportReasons.find((r) => r.id === id)?.label ?? id;
 export const roleName = (role: Role) => ({ member: words.member, moderator: words.siteModerator, admin: words.siteAdmin })[role];
 
-/** Removing anything as site staff needs a reason, which goes in the log. */
-export function RemoveSheet({ path, onClose, onDone }: { path: string; onClose: () => void; onDone: () => void }) {
+/** Removing anything as site staff needs a rule, which the person is told, and a reason, which only goes in the log. */
+export function RemoveSheet({ path, rule: suggested, onClose, onDone }: { path: string; rule?: string; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
+  const [rule, setRule] = useState(suggested);
   const { busy, error, run } = useAction();
   return (
     <Sheet title={t('remove_title')} onClose={onClose}>
       <Txt>{t('remove_body')}</Txt>
-      <Field label={t('remove_reason')} value={reason} onChangeText={setReason} multiline maxLength={1000} />
+      <View role="radiogroup" aria-label={t('remove_rule')}>
+        <Txt kind="strong">{t('remove_rule')}</Txt>
+        {pack.content.reportReasons.map((r) => <Choice key={r.id} kind="radio" label={r.label} on={rule === r.id} onPress={() => setRule(r.id)} />)}
+      </View>
+      <Field label={t('remove_reason')} hint={t('remove_reason_hint')} value={reason} onChangeText={setReason} multiline maxLength={1000} />
       <Problem error={error} />
       <Row style={{ justifyContent: 'flex-end' }}><Button label={t('cancel')} onPress={onClose} />
-        <Button kind="danger" icon="delete-outline" label={t('delete')} disabled={!reason.trim()} busy={busy} onPress={async () => { if (await run(() => api('POST', path, { reason }))) onDone(); }} /></Row>
+        <Button kind="danger" icon="delete-outline" label={t('delete')} disabled={!reason.trim() || !rule} busy={busy} onPress={async () => { if (await run(() => api('POST', path, { reason, rule }))) onDone(); }} /></Row>
     </Sheet>
   );
 }
@@ -62,7 +67,7 @@ export function RolePicker({ person, onDone }: { person: StaffPerson; onDone: ()
   const me = useMe();
   const [to, setTo] = useState<Role | null>(null);
   const { busy, error, run, clear } = useAction();
-  if (me.role !== 'admin' || person.id === me.id || person.banned) return null;
+  if (me.role !== 'admin' || person.id === me.id || person.banned || person.bot) return null;
   const close = () => { setTo(null); clear(); };
   return (
     <>

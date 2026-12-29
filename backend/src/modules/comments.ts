@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { tx } from '../db.ts';
 import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, rateLimit, readCursor, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
+import { commented, removed } from '../notify.ts';
 import { person, personColumns } from '../people.ts';
 import { reactionColumns, shapeReactions } from './reactions.ts';
 
@@ -34,12 +35,17 @@ export function comments({ db, pack, checking }: Deps): Router {
     const me = viewerOf(res).id;
     const { body } = parse(input, req.body);
     await rateLimit(db, `comment:${me}`, 120, 3600);
-    const { rows } = await db.query(
+    const post = await idParam(db, req, 'post');
+    const made = await tx(db, async (q) => {
+      const { rows } = await q.query(
       `with c as (insert into comments (post_id, author_id, body) select $2, $1, $3 where can_view_post($1, $2) returning *),
          queued as (insert into checks (target_type, target_id) select 'comment', c.id from c join posts p on p.id = c.post_id where $4 and p.audience = 'everyone')
-       select ${COLUMNS} from c join users u on u.id = c.author_id`, [me, await idParam(db, req, 'post'), body, checking ?? false]);
-    if (!rows[0]) throw notFound();
-    res.status(201).json(shape(rows[0]));
+       select ${COLUMNS} from c join users u on u.id = c.author_id`, [me, post, body, checking ?? false]);
+      if (!rows[0]) throw notFound();
+      await commented(q, post, me);
+      return rows[0];
+    });
+    res.status(201).json(shape(made));
   });
 
   // Authors can always delete their own, even after losing sight of the post it's on.
@@ -56,6 +62,7 @@ export function comments({ db, pack, checking }: Deps): Router {
       if (!rows[0].staff || viaToken) throw new ApiError(403, 'not_yours');
       await q.query('update comments set removed_at = now(), removed_by = $2 where id = $1', [id, me]);
       await writeLog(q, { actor: me, action: 'group_comment_remove', targetType: 'comment', target: id, group: rows[0].group_id });
+      await removed(q, { type: 'comment', id, by: me, group: rows[0].group_id });
     });
     res.status(204).end();
   });

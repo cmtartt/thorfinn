@@ -1,9 +1,10 @@
-// npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | check-samples | check-stats | purge
+// npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | check-stats | purge
 import { loadPack } from '../../packs/index.ts';
 import { loadCheck } from '../../packs/check.ts';
 import { database, productionChecker, productionDeps } from '../src/config.ts';
 import { migrate } from '../src/db.ts';
 import { createInvite } from '../src/modules/invites.ts';
+import { runBots } from '../src/bots.ts';
 import { purge } from '../src/purge.ts';
 
 const [command, argument] = process.argv.slice(2);
@@ -19,7 +20,7 @@ try {
     const invite = await createInvite(db, null, loadPack().settings.inviteValidDays);
     console.log(`${invite.code}  (works once, until ${invite.expiresAt.toISOString()})`);
   } else if (command === 'make-admin' && argument) {
-    const { rowCount } = await db.query(`update users set role = 'admin' where lower(handle) = lower($1) and is_active(id)`, [argument]);
+    const { rowCount } = await db.query(`update users set role = 'admin' where lower(handle) = lower($1) and is_active(id) and bot_owner_id is null`, [argument]);
     console.log(rowCount ? `${argument} is now an admin` : `No active member called ${argument}`);
     if (!rowCount) process.exitCode = 1;
   } else if (command === 'make-official' && argument) {
@@ -50,6 +51,11 @@ try {
     }
     const bad = samples.filter((x) => x.reason).length;
     console.log(`Caught ${bad - missed} of ${bad} that need a person. Wrongly flagged ${extra} of ${samples.length - bad} that don't.`);
+  } else if (command === 'run-bots') {
+    // Run daily by a timer on the server.
+    const { ran, failed } = await runBots(db, loadPack(), new URL(`../../packs/${process.env.SITE_PACK}/bots/`, import.meta.url), process.env.BOT_SITE_URL ?? 'http://127.0.0.1:8080');
+    console.log(`Ran ${ran} bot(s), ${failed} failed`);
+    if (failed) process.exitCode = 1;
   } else if (command === 'purge') {
     // Run daily by a timer on the server. A failure exits with 1, so an alarm can fire.
     const deps = productionDeps();
@@ -61,7 +67,7 @@ try {
       await deps.db.end();
     }
   } else {
-    console.log('Usage: npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | check-samples | check-stats | purge');
+    console.log('Usage: npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | check-stats | purge');
     process.exitCode = 1;
   }
 } finally {

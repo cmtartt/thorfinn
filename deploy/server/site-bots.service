@@ -1,0 +1,6 @@
+[Unit]
+Description=Run the site's bots once
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/site-admin run-bots

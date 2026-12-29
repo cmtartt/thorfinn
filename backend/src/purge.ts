@@ -10,11 +10,11 @@ import type { Storage } from './storage.ts';
 export async function purge(db: Db, identity: IdentityProvider, storage: Storage): Promise<{ purged: number; failed: number }> {
   let purged = 0;
   let failed = 0;
-  const { rows } = await db.query<{ id: string; auth_provider_id: string }>(
-    'select id, auth_provider_id from users where deleted_at is not null and purged_at is null order by deleted_at');
+  const { rows } = await db.query<{ id: string; auth_provider_id: string; bot: boolean }>(
+    'select id, auth_provider_id, bot_owner_id is not null as bot from users where deleted_at is not null and purged_at is null order by deleted_at');
   for (const user of rows) {
     try {
-      await identity.deleteIdentity(user.auth_provider_id);
+      if (!user.bot) await identity.deleteIdentity(user.auth_provider_id); // bots never had a sign-in
       await tx(db, async (q) => {
         // Normally gone already; this catches a follow or request that landed mid-deletion.
         for (const [table, a, b] of [
@@ -27,6 +27,7 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
         await q.query('delete from privacy_confirmations where user_id = $1', [user.id]);
         for (const type of ['post', 'comment']) await q.query(`delete from ${type}_reactions where user_id = $1`, [user.id]);
         await q.query('delete from api_tokens where user_id = $1', [user.id]);
+        await q.query('delete from notifications where user_id = $1', [user.id]);
         await q.query('delete from comments where author_id = $1', [user.id]);
         await q.query('delete from feed_items where actor_id = $1', [user.id]);
         await q.query('delete from posts where author_id = $1', [user.id]); // and the comments on them
@@ -46,6 +47,7 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
   await db.query(`delete from feed_items f using posts p where f.type = 'post' and f.subject_id = p.id and p.deleted_at < now() - interval '30 days'`);
   await db.query(`delete from posts where deleted_at < now() - interval '30 days'`);
   await db.query(`delete from api_tokens where expires_at < now() - interval '30 days'`);
+  await db.query(`delete from notifications where at < now() - interval '90 days'`);
   await db.query(`delete from checks where created_at < now() - interval '90 days'`);
   await db.query(`update reports set snapshot = null, note = '' where handled_at < now() - interval '90 days' and (snapshot is not null or note <> '')`);
   // Replaced, removed and deleted pictures. One in an open report is kept until staff have dealt with it.

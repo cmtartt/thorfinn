@@ -51,7 +51,7 @@ export const signedIn = ({ identity, pack }: Deps): RequestHandler => async (req
   next();
 };
 
-interface AccountRow { id: string; role: Role; deleted: boolean; ban_reason: string | null; ban_expires: Date | null; privacy_version: string | null }
+interface AccountRow { id: string; role: Role; deleted: boolean; ban_reason: string | null; ban_expires: Date | null; privacy_version: string | null; bot: boolean }
 
 /**
  * Loads the member and checks for a site ban on every request, so a ban
@@ -61,7 +61,7 @@ export const member = ({ db, pack }: Deps, options: { evenIfBanned?: boolean; ev
   const note = privacyVersion(pack.content.privacyNote);
   return async (_req: Request, res: Response, next: NextFunction) => {
     const { rows } = await db.query<AccountRow>(
-      `select u.id, u.role, u.privacy_version, u.deleted_at is not null as deleted, b.reason as ban_reason, b.expires_at as ban_expires
+      `select u.id, u.role, u.privacy_version, u.bot_owner_id is not null as bot, u.deleted_at is not null as deleted, b.reason as ban_reason, b.expires_at as ban_expires
        from users u
        left join bans b on b.user_id = u.id and b.group_id is null and b.lifted_at is null
          and (b.expires_at is null or b.expires_at > now())
@@ -77,7 +77,8 @@ export const member = ({ db, pack }: Deps, options: { evenIfBanned?: boolean; ev
       });
     }
     // The privacy note changed since they last agreed to it, so they read the new one first.
-    if (account.privacy_version !== note && !options.evenIfUnconfirmed) throw new ApiError(403, 'privacy_unconfirmed');
+    // A bot has nothing of its own to agree about; the admin responsible for it has agreed.
+    if (account.privacy_version !== note && !account.bot && !options.evenIfUnconfirmed) throw new ApiError(403, 'privacy_unconfirmed');
     const viaToken = res.locals.viaToken === true;
     res.locals.viewer = { id: account.id, role: viaToken ? 'member' : account.role, viaToken } satisfies Viewer;
     next();

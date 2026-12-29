@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { tx } from '../db.ts';
 import { ApiError, idParam, internalId, notFound, page, PAGE_FETCH, parse, publicId, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
+import { removed, reported as tellStaff, reportsClosed } from '../notify.ts';
 import { person, personColumns, pictureId } from '../people.ts';
 import { closeGroup } from './groups.ts';
 
@@ -21,6 +22,9 @@ const targets = {
   comment: `select c.author_id as about, jsonb_build_object('body', c.body, 'postId', public_id_of('post', c.post_id)) as snapshot
             from comments c where c.id = $2 and can_view_comment($1, c.id)`,
 };
+
+/** Which rule something broke, from the site's own list. Left out, the person is told only that it was removed. */
+export const brokenRule = (pack: Deps['pack']) => z.enum(pack.content.reportReasons.map((r) => r.id)).optional();
 
 export function reports({ db, pack, checking }: Deps): Router {
   const router = Router();
@@ -40,10 +44,13 @@ export function reports({ db, pack, checking }: Deps): Router {
     const target = rows[0];
     if (!target) throw notFound();
     if (target.about === me && r.targetType !== 'group') throw new ApiError(400, 'cannot_target_self');
-    await db.query(
+    await tx(db, async (q) => {
+      const made = await q.query(
       `insert into reports (reporter_id, target_type, target_id, about_user_id, reason, note, snapshot) values ($1, $2, $3, $4, $5, $6, $7)
        on conflict (reporter_id, target_type, target_id) where status = 'open' do nothing`,
       [me, r.targetType, targetId, target.about, r.reason, r.note, target.snapshot]);
+      if (made.rowCount) await tellStaff(q, target.about, me);
+    });
     res.status(204).end();
   });
 
@@ -126,9 +133,10 @@ export function reports({ db, pack, checking }: Deps): Router {
         `select r.status, r.target_type, r.target_id from reports r where r.id = $2 and ${notMine} for update`, [me, id]);
       if (!rows[0]) throw notFound();
       if (rows[0].status !== 'open') throw new ApiError(409, 'already_handled');
-      await q.query(
-        `update reports set status = $3, handled_by = $4, handled_at = now() where target_type = $1 and target_id = $2 and status = 'open' and about_user_id is distinct from $4`,
+      const closed = await q.query<{ id: string }>(
+        `update reports set status = $3, handled_by = $4, handled_at = now() where target_type = $1 and target_id = $2 and status = 'open' and about_user_id is distinct from $4 returning id`,
         [rows[0].target_type, rows[0].target_id, status, me]);
+      await reportsClosed(q, closed.rows.map((r) => r.id), me);
       await writeLog(q, { actor: me, action: `report_${status}`, targetType: 'report', target: id });
     });
     res.status(204).end();
@@ -136,7 +144,8 @@ export function reports({ db, pack, checking }: Deps): Router {
 
   // Removing content. Staff can act on what they can see anyway or what was reported, never on
   // private posts they were not shown. Only admins act on other staff, as with bans.
-  const reason = z.strictObject({ reason: z.string().trim().min(1).max(1000) });
+  // `reason` is for the log. `rule`, one of the report reasons, is what the person is told.
+  const reason = z.strictObject({ reason: z.string().trim().min(1).max(1000), rule: brokenRule(pack) });
   const reported = (type: string) => `exists (select 1 from reports where target_type = '${type}' and target_id = x.id)`;
   const removable = {
     post: { table: 'posts', visible: 'can_view_post($1, x.id)', live: 'x.deleted_at is null and x.removed_at is null' },
@@ -158,6 +167,7 @@ export function reports({ db, pack, checking }: Deps): Router {
         checkRank(rows[0], role);
         await q.query(`update ${t.table} set removed_at = now(), removed_by = $2 where id = $1`, [id, me]);
         await writeLog(q, { actor: me, action: `${type}_remove`, targetType: type, target: id, reason: input.reason });
+        await removed(q, { type, id, by: me, rule: input.rule });
       });
       res.status(204).end();
     });
@@ -171,6 +181,7 @@ export function reports({ db, pack, checking }: Deps): Router {
         `select coalesce((select u.role from group_members m join users u on u.id = m.user_id where m.group_id = x.id and m.role = 'owner'), 'member') as author_role
          from groups x where x.id = $1 and x.deleted_at is null for update`, [id]);
       checkRank(rows[0], role);
+      await removed(q, { type: 'group', id, by: me, rule: input.rule });
       await closeGroup(q, id);
       await writeLog(q, { actor: me, action: 'group_remove', targetType: 'group', target: id, reason: input.reason, group: id });
     });

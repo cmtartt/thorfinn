@@ -3,18 +3,19 @@ import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Share, View } from 'react-native';
 import pack from '@site-pack';
 import { api, type Comment, type Group, type Person, type Post } from '../lib/api.ts';
-import { useAction } from '../lib/data.ts';
+import { findLinks, shortAddress } from '../../../packs/links.ts';
+import { onDraft, useAction } from '../lib/data.ts';
 import { t, when, words } from '../lib/text.ts';
 import { Button, Confirm, Dropdown, Box, Field, Icon, IconButton, Problem, Row, Sheet, space, Txt, useColors, useRadius } from './kit.tsx';
 import { RemoveSheet } from './moderation.tsx';
 import { Reactions } from './reactions.tsx';
-import { Avatar, ReportSheet } from './people.tsx';
+import { Avatar, BotMark, ReportSheet } from './people.tsx';
 import { useMe } from '../lib/session.tsx';
 
 function Byline({ person, at, audience, group }: { person: Person; at: string; audience?: string; group?: { id: string } | null }) {
   return (
     <View style={{ flex: 1 }}>
-      <Link href={{ pathname: '/u/[id]', params: { id: person.id } }}><Txt kind="strong">{person.displayName}</Txt></Link>
+      <Row style={{ flexWrap: 'wrap' }}><Link href={{ pathname: '/u/[id]', params: { id: person.id } }}><Txt kind="strong">{person.displayName}</Txt></Link>{person.bot ? <BotMark /> : null}</Row>
       <Txt kind="small" tone="mutedText">
         {`@${person.handle} \u00b7 ${when(at)}${audience ? ' \u00b7 ' : ''}`}
         {group ? <Link href={{ pathname: '/g/[id]', params: { id: group.id } }}><Txt kind="small" tone="link">{audience}</Txt></Link> : audience ?? ''}
@@ -51,12 +52,19 @@ function Actions({ type, id, mine, onGone, group }: { type: 'post' | 'comment'; 
   );
 }
 
+/** Opens another site in a new tab or the phone's browser, without telling it where the person came from. */
+const outside = (url: string) => (Platform.OS === 'web'
+  ? { href: url, hrefAttrs: { target: 'blank', rel: 'noopener noreferrer nofollow' } } : { onPress: () => void Linking.openURL(url) }) as object;
+
+/** What someone wrote, with web addresses made into links. They read as typed, so none can pretend to go elsewhere. */
+const Linked = ({ text }: { text: string }) => findLinks(text).map((piece, i) => piece.url
+  ? <Txt key={i} tone="link" role="link" style={{ textDecorationLine: 'underline' }} {...outside(piece.url)}>{shortAddress(piece.text)}</Txt> : piece.text);
+
 function OutsideLink({ url }: { url: string }) {
   const c = useColors();
   const { host, pathname } = new URL(url);
-  const web = { href: url, hrefAttrs: { target: 'blank', rel: 'noopener noreferrer nofollow' } } as object;
   return (
-    <Pressable role="link" {...(Platform.OS === 'web' ? web : { onPress: () => void Linking.openURL(url) })}
+    <Pressable role="link" {...outside(url)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.m, borderWidth: 1, borderColor: c.border, borderRadius: useRadius() }}>
       <Icon name="link" tone="link" /><Txt tone="link" numberOfLines={1} style={{ flex: 1 }}>{host + (pathname === '/' ? '' : pathname)}</Txt>
     </Pressable>
@@ -97,7 +105,7 @@ export function PostView({ post, full, onGone }: { post: Post; full?: boolean; o
     <View role="article" style={{ paddingVertical: space.l, gap: space.m }}>
       <Row gap={space.m}><Avatar person={post.author} /><Byline person={post.author} at={post.createdAt} audience={audience} group={post.group} />
         <Actions type="post" id={post.id} mine={post.author.id === me.id} onGone={onGone} group={post.group} /></Row>
-      {post.body ? <Txt selectable numberOfLines={long ? 10 : undefined}>{post.body}</Txt> : null}
+      {post.body ? <Txt selectable numberOfLines={long ? 10 : undefined}><Linked text={post.body} /></Txt> : null}
       {long ? <Link href={href}><Txt kind="strong" tone="link">{t('read_more')}</Txt></Link> : null}
       {post.linkUrl ? <OutsideLink url={post.linkUrl} /> : null}
       <Reactions path={`/posts/${post.id}`} item={post} />
@@ -121,7 +129,7 @@ export function CommentView({ comment, onGone, group }: { comment: Comment; onGo
   return (
     <Row gap={space.m} style={{ alignItems: 'flex-start', paddingVertical: space.m }}>
       <Avatar person={comment.author} size={32} />
-      <View style={{ flex: 1, gap: space.xs }}><Byline person={comment.author} at={comment.createdAt} /><Txt selectable>{comment.body}</Txt><Reactions path={`/comments/${comment.id}`} item={comment} /></View>
+      <View style={{ flex: 1, gap: space.xs }}><Byline person={comment.author} at={comment.createdAt} /><Txt selectable><Linked text={comment.body} /></Txt><Reactions path={`/comments/${comment.id}`} item={comment} /></View>
       <Actions type="comment" id={comment.id} mine={comment.author.id === me.id} onGone={onGone} group={group} />
     </Row>
   );
@@ -134,6 +142,10 @@ export function Composer({ group, onPosted }: { group?: Pick<Group, 'id' | 'name
   const [link, setLink] = useState<string | null>(null);
   const [audience, setAudience] = useState<'everyone' | 'friends'>('everyone');
   const { busy, error, run } = useAction();
+  useEffect(() => group ? undefined : onDraft((text) => {
+    setBody((old) => (old.trim() ? `${old.trimEnd()}\n\n${text}` : text));
+    if (Platform.OS === 'web') setTimeout(() => document.getElementById('compose')?.focus(), 100);
+  }), [group]);
   const limit = pack.settings.limits.post;
   const url = link?.trim() ? (/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`) : null;
   const send = async () => {

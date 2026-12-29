@@ -71,7 +71,7 @@ export default function ReportScreen() {
         </View>
       ) : <Txt kind="strong">{`${t(`status_${r.status}`)} \u00b7 ${t('handled', { date: when(r.handledAt!) })}`}</Txt>}
       <Txt kind="small" tone="mutedText">{t('report_logged')}</Txt>
-      {removing ? <RemoveSheet path={removing} onClose={() => setRemoving(null)} onDone={done} /> : null}
+      {removing ? <RemoveSheet path={removing} rule={r.reason} onClose={() => setRemoving(null)} onDone={done} /> : null}
     </Screen>
   );
 }

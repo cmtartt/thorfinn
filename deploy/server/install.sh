@@ -42,7 +42,7 @@ activate() {
   install -m 755 "$1/server/site-admin" /usr/local/bin/site-admin
   install -m 644 "$1"/server/*.service "$1"/server/*.timer /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable -q site caddy site-purge.timer
+  systemctl enable -q site caddy site-purge.timer site-bots.timer
   systemctl restart site
 }
 healthy() {
@@ -55,7 +55,7 @@ if ! healthy; then
   if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then activate "$PREVIOUS"; echo "It didn't start, so the previous version is back." >&2; fi
   exit 1
 fi
-systemctl start site-purge.timer
+systemctl start site-purge.timer site-bots.timer
 systemctl is-active -q caddy && systemctl reload caddy || systemctl restart caddy
 
 # Keep this release and the two before it.

@@ -20,7 +20,8 @@ async function enter(who, size = { width: 390, height: 844 }) {
   return page;
 }
 const button = (p, name) => p.getByRole('button', { name, exact: true }).filter({ visible: true });
-const link = (p, name) => p.getByRole('link', { name, exact: true }).filter({ visible: true });
+// On a phone, Home carries the number of notifications.
+const link = (p, name) => p.getByRole('link', name === 'Home' ? { name: /^Home( \(\d+\))?$/ } : { name, exact: true }).filter({ visible: true });
 const text = (p, value) => p.getByText(value).filter({ visible: true });
 const step = async (name, work) => { await work(); console.log('ok  ', name); };
 
@@ -443,6 +444,8 @@ await step('moderators can remove a post straight from the feed', async () => {
   await button(rowan, 'More actions').first().click();
   await button(rowan, 'Remove as moderator').click();
   await rowan.getByLabel('Reason, for the log').fill('Test');
+  assert.ok(await button(rowan, 'Delete').isDisabled(), 'the person has to be told which rule');
+  await rowan.getByRole('radio', { name: 'Spam or scams' }).click();
   await button(rowan, 'Delete').click();
   await rowan.getByRole('heading', { name: 'Home' }).waitFor();
   assert.equal((await call('wren', 'GET', `/posts/${id}`)).error, 'not_found');
@@ -502,6 +505,108 @@ await step('appearance: theme, mode and text size change at once, stick, and lea
   await p.getByRole('heading', { name: 'Settings' }).waitFor();
   assert.deepEqual([await color(), await height()], [chosen, before * 1.5]);
 });
+const shot = async (p, name) => { if (process.env.SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+await step('links: addresses in posts and comments open safely, and read as typed', async () => {
+  const long = `https://example.com/${'long/'.repeat(30)}`;
+  const { id } = await call('wren', 'POST', '/posts', { body: `Test links: example.com/page, https://example.org. Mail me@example.net or see ${long} (or https://bank.com@evil.com)`, audience: 'everyone' });
+  await call('otto', 'POST', `/posts/${id}/comments`, { body: 'Test: www.example.com/reply' });
+  const p = await enter('otto');
+  await p.goto(`http://localhost:8081/post/${id}`);
+  await text(p, 'www.example.com/reply').waitFor();
+  const found = await p.locator('a[target=_blank]').evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute('href'), a.rel]));
+  const rel = 'noopener noreferrer nofollow';
+  assert.deepEqual(found, [['example.com/page', 'https://example.com/page', rel], ['https://example.org', 'https://example.org/', rel], [`${long.slice(0, 60)}\u2026`, long, rel], ['www.example.com/reply', 'https://www.example.com/reply', rel]]);
+  await shot(p, 'links');
+});
+await step('notifications: the bell counts, the list explains, reading clears it, and Settings turns types off', async () => {
+  const mine = await call('tamsin', 'POST', '/posts', { body: 'Test post for the bell.', audience: 'everyone' });
+  for (const who of ['wren', 'otto', 'imogen']) await call(who, 'PUT', `/posts/${mine.id}/reaction`, { reaction: 'like' });
+  for (const who of ['wren', 'otto']) await call(who, 'POST', `/posts/${mine.id}/comments`, { body: 'Test comment.' });
+  const gone = await call('tamsin', 'POST', '/posts', { body: 'Test post that gets removed.', audience: 'everyone' });
+  await call('rowan', 'POST', `/mod/posts/${gone.id}/remove`, { reason: 'Log only', rule: 'spam' });
+  const p = await enter('tamsin');
+  const bell = p.getByRole('button', { name: /^Notifications/ }).filter({ visible: true });
+  await p.getByRole('button', { name: /^Notifications \(\d+\)$/ }).waitFor();
+  await shot(p, 'bell-phone');
+  await bell.click();
+  await text(p, '3 people reacted to your post').waitFor();
+  await text(p, 'Otto Test and 1 other commented on your post').waitFor();
+  await text(p, 'A moderator removed your post').waitFor();
+  await text(p, 'Reason: Spam or scams').waitFor();
+  assert.equal(await text(p, /Log only|Rowan|Imogen/).count(), 0);
+  await shot(p, 'notifications-phone');
+  await link(p, 'Home').click();
+  await p.getByRole('button', { name: 'Notifications', exact: true }).filter({ visible: true }).click();
+  await p.getByRole('link', { name: /3 people reacted/ }).click();
+  await p.waitForURL('**/post/*');
+  await p.getByRole('article').filter({ hasText: 'Test post for the bell.', visible: true }).waitFor();
+  await link(p, 'Settings').click();
+  const box = p.getByRole('checkbox', { name: 'Reactions to what you share' });
+  await box.click();
+  await p.waitForFunction(() => document.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'false');
+  assert.equal((await call('tamsin', 'GET', '/me')).notify.reactions, false);
+  assert.ok(!(await call('tamsin', 'GET', '/notifications')).items.some((n) => n.kind === 'reaction'));
+});
+await step('toy: find a stanza, change translation, copy it, and put it in a post without losing a draft', async () => {
+  const p = await enter('wren');
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await p.locator('#compose').fill('Half a thought');
+  await shot(p, 'toy-button');
+  await link(p, 'Search').click();
+  await button(p, 'H\u00e1vam\u00e1l citations').click();
+  await p.getByLabel(/^Stanza number/).fill('cattle die');
+  await p.getByRole('button', { name: /^77\. Cattle die/ }).click();
+  const cited = '\u201cCattle die, and kinsmen die,\nAnd so one dies one\u2019s self;\nOne thing now that never dies,\nThe fame of a dead man\u2019s deeds.\u201d - Havamal Stanza 77 (Bellows)';
+  await button(p, 'Copy').click();
+  await button(p, 'Copied').waitFor();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), cited);
+  await shot(p, 'toy');
+  await p.getByRole('combobox', { name: 'Translation' }).selectOption('bray');
+  await text(p, /Stanza 77 \(Bray\)/).waitFor();
+  await p.getByRole('combobox', { name: 'Translation' }).selectOption('bellows');
+  await button(p, 'Next').click();
+  await text(p, /Stanza 78 /).waitFor();
+  await p.getByLabel(/^Stanza number/).fill('77');
+  await p.getByRole('button', { name: /^77\./ }).click();
+  await button(p, 'Put it in a post').click();
+  await p.getByRole('heading', { name: 'Home' }).waitFor();
+  assert.equal(await p.locator('#compose').inputValue(), `Half a thought\n\n${cited}`);
+  await button(p, 'Publish').click();
+  await text(p, /Half a thought/).first().waitFor();
+});
+await step('bots: an admin creates one with a picture and a token, and its posts are marked', async () => {
+  const p = await enter('rowan', { width: 1200, height: 900 });
+  await link(p, 'Settings').click();
+  await button(p, 'Create a bot').click();
+  await p.getByLabel('Handle', { exact: true }).fill('HavamalBot');
+  await p.getByLabel('Display name').last().fill('Havamal Bot');
+  await button(p, 'Create a bot').last().click();
+  await text(p, /You.re responsible for it/).waitFor();
+  await button(p, 'Add a picture').click();
+  await p.getByTestId('photo-file').setInputFiles(process.env.PHOTO);
+  await button(p, 'Use this picture').click();
+  await button(p, 'Change picture').waitFor();
+  await button(p, 'Create a token').click();
+  await p.getByLabel(/What it.s for/).fill('Test bot');
+  await p.getByRole('combobox', { name: 'Who it acts as' }).selectOption({ label: '@HavamalBot' });
+  await p.getByRole('combobox', { name: 'What it can do' }).selectOption('write');
+  await button(p, 'Create a token').last().click();
+  const token = await p.locator('#new-token').textContent();
+  await text(p, /@HavamalBot \u00b7 Read and write/).waitFor();
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [new URL('../../packs/norse/bots/havamal.ts', import.meta.url).pathname], { env: { SITE_URL: 'http://localhost:3000', BOT_TOKEN: token } });
+  await p.locator('#new-token').evaluate((n) => { n.textContent = '(hidden)'; });
+  await p.getByRole('heading', { name: 'Bots' }).scrollIntoViewIfNeeded();
+  await shot(p, 'bots-settings');
+  await link(p, 'Home').click();
+  await tab(p, 'Firehose').click();
+  const post = p.getByRole('article').filter({ hasText: /Havamal Stanza 1 \(Bellows\)/, visible: true });
+  await post.getByText('Bot', { exact: true }).waitFor();
+  await shot(p, 'bot-post');
+  await post.getByRole('link', { name: 'Havamal Bot' }).click();
+  await p.getByRole('heading', { name: 'Havamal Bot' }).waitFor();
+  assert.equal(await button(p, 'Add friend').count(), 0);
+});
 for (const size of ['standard', 'largest']) await step(`no sideways scrolling on a small phone, on any screen, with ${size} text`, async () => {
   const p = await enter('wren', { width: 320, height: 640 });
   await p.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);
@@ -509,7 +614,7 @@ for (const size of ['standard', 'largest']) await step(`no sideways scrolling on
   const post = (await call('wren', 'GET', '/feed')).items[0];
   const circle = (await call('wren', 'GET', '/groups?kind=circle&mine=1')).items[0];
   const report = (await call('rowan', 'GET', '/mod/reports')).items[0];
-  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`, '/api']) {
+  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', '/notifications', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`, '/api']) {
     await p.goto(`http://localhost:8081${path}`);
     await p.waitForTimeout(700);
     const wide = await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length);

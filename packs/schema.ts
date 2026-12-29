@@ -96,6 +96,13 @@ export const sitePackSchema = z.strictObject({
     emoji: z.string().min(1).max(16).optional(),
   }).refine((r) => !r.icon !== !r.emoji, 'needs an icon or an emoji, not both')).max(8)
     .refine((list) => new Set(list.map((r) => r.id)).size === list.length, 'each id can be used once'),
+  // Small extras behind a floating button, in the order shown. With none, there is no button. Each id must match a
+  // screen in the pack's own toys/index.ts.
+  toys: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,20}$/), label: word, icon: z.string().regex(/^[a-z0-9-]+$/) })).max(8)
+    .refine((list) => new Set(list.map((x) => x.id)).size === list.length, 'each id can be used once'),
+  // Programs in the pack's bots/ folder that the server runs once a day, each as the bot account with that handle.
+  // Nothing runs until an admin creates that account under Settings.
+  bots: z.array(z.strictObject({ handle: z.string().regex(/^[A-Za-z0-9_]{3,30}$/), script: z.string().regex(/^[\w-]+\.ts$/) })).max(10),
   // Optional replacements for the app's standard sentences; see messages.ts.
   messages: z.partialRecord(z.enum(Object.keys(defaultMessages) as [MessageKey, ...MessageKey[]]), z.string().min(1).max(500)),
   content: z.strictObject({

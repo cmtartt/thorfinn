@@ -5,6 +5,7 @@ import { tx } from '../db.ts';
 import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, readCursor, requireRole, viewerOf, type Deps, type Role } from '../http.ts';
 import { writeLog } from '../modlog.ts';
 import { person, personColumns, pictureId } from '../people.ts';
+import { dropTokens } from './tokens.ts';
 import { isLastAdmin, lockAdmins } from './accounts.ts';
 
 const log = (q: pg.PoolClient, actor: string, action: string, target: string, reason = '') =>
@@ -51,7 +52,7 @@ export function moderation({ db }: Deps): Router {
          on conflict (user_id) where group_id is null and lifted_at is null do nothing`,
         [target, input.reason, input.internalNote, actor]);
       if (!rowCount) throw new ApiError(409, 'already_banned');
-      await q.query('delete from api_tokens where user_id = $1', [target]); // lifting the ban doesn't bring them back
+      await dropTokens(q, target); // lifting the ban doesn't bring them back
       await log(q, actor, 'site_ban', target, input.reason);
     });
     res.status(204).end();
@@ -130,8 +131,9 @@ export function moderation({ db }: Deps): Router {
       const { role: before } = await authorize(q, actor, target);
       const stillAdmin = await q.query(`select 1 from users where id = $1 and role = 'admin'`, [actor]);
       if (!stillAdmin.rowCount) throw notFound();
+      if ((await q.query('select 1 from users where id = $1 and bot_owner_id is not null', [target])).rowCount) throw new ApiError(409, 'is_a_bot'); // never staff
       await q.query('update users set role = $2 where id = $1', [target, role]);
-      if (role !== 'admin') await q.query('delete from api_tokens where user_id = $1', [target]);
+      if (role !== 'admin') await dropTokens(q, target);
       await log(q, actor, 'role_change', target, `${before} -> ${role}`);
     });
     res.status(204).end();

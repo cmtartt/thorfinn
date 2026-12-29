@@ -3,8 +3,8 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { TOKEN_DAYS, TOKEN_LIFETIMES } from '../../../packs/api.ts';
-import { api, type Token } from '../lib/api.ts';
-import { useAction, useList } from '../lib/data.ts';
+import { api, type Bot, type Token } from '../lib/api.ts';
+import { useAction, useList, useLoad } from '../lib/data.ts';
 import { t, when } from '../lib/text.ts';
 import { Button, Confirm, Dropdown, Field, Loading, Problem, Row, Rule, Sheet, space, Txt } from './kit.tsx';
 import { CopyButton } from './moderation.tsx';
@@ -34,7 +34,7 @@ export function Tokens() {
           <Row style={{ paddingVertical: space.m, flexWrap: 'wrap' }}>
             <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>
               <Txt kind="strong">{k.name}</Txt>
-              <Txt kind="small" tone="mutedText">{t(k.access === 'write' ? 'token_write' : 'token_read')}</Txt>
+              <Txt kind="small" tone="mutedText">{`${k.bot ? `@${k.bot.handle} \u00b7 ` : ''}${t(k.access === 'write' ? 'token_write' : 'token_read')}`}</Txt>
               <Txt kind="small" tone={k.expired ? 'danger' : 'mutedText'}>{k.expired ? t('token_expired', { date: day(k.expiresAt) }) : t('token_dates', { expires: day(k.expiresAt), used: k.lastUsedAt ? t('token_used', { date: when(k.lastUsedAt) }) : t('token_unused') })}</Txt>
             </View>
             <Button icon="delete-outline" label={t('token_delete')} onPress={() => setDeleting(k)} />
@@ -52,14 +52,17 @@ function Create({ onClose, onMade }: { onClose: () => void; onMade: (token: stri
   const [name, setName] = useState('');
   const [access, setAccess] = useState<Token['access']>('read');
   const [days, setDays] = useState(String(TOKEN_DAYS));
+  const [who, setWho] = useState('');
+  const bots = (useLoad<{ items: Bot[] }>('/admin/bots').data?.items ?? []).filter((b) => b.mine);
   const { busy, error, run } = useAction();
   const create = async () => {
     let token = '';
-    if (await run(async () => { token = (await api<{ token: string }>('POST', '/admin/tokens', { name, access, days: Number(days) })).token; })) onMade(token);
+    if (await run(async () => { token = (await api<{ token: string }>('POST', '/admin/tokens', { name, access, days: Number(days), ...(who ? { botId: who } : {}) })).token; })) onMade(token);
   };
   return (
     <Sheet title={t('token_new')} onClose={onClose}>
       <Field label={t('token_name')} value={name} onChangeText={setName} maxLength={60} />
+      {bots.length ? <Dropdown label={t('token_for')} value={who} onChange={setWho} options={[['', t('token_for_you')], ...bots.map((b): [string, string] => [b.id, `@${b.handle}`])]} /> : null}
       <Dropdown label={t('token_access')} value={access} onChange={setAccess} options={[['read', t('token_read')], ['write', t('token_write')]]} />
       <Dropdown label={t('token_days')} value={days} onChange={setDays} options={TOKEN_LIFETIMES.map((n) => [String(n), t('token_days_n', { n })])} />
       <Problem error={error} />

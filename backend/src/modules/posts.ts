@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { tx } from '../db.ts';
 import { ApiError, idParam, internalId, notFound, page, PAGE_FETCH, parse, publicId, rateLimit, readCursor, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
+import { removed } from '../notify.ts';
 import { person, personColumns } from '../people.ts';
 import { reactionColumns, shapeReactions } from './reactions.ts';
 
@@ -84,6 +85,7 @@ export function posts({ db, pack, checking }: Deps): Router {
       if (!rows[0].staff || viaToken) throw new ApiError(403, 'not_yours');
       await q.query('update posts set removed_at = now(), removed_by = $2 where id = $1', [id, me]);
       await writeLog(q, { actor: me, action: 'group_post_remove', targetType: 'post', target: id, group: rows[0].group_id });
+      await removed(q, { type: 'post', id, by: me, group: rows[0].group_id });
     });
     res.status(204).end();
   });

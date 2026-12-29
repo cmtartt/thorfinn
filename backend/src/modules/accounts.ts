@@ -7,14 +7,17 @@ import {
 } from '../http.ts';
 import { person, personColumns, pictureId } from '../people.ts';
 import { privacyVersion } from '../../../packs/privacy.ts';
+import { unread } from '../notify.ts';
+import { dropTokens } from './tokens.ts';
 import { closeGroup } from './groups.ts';
 import { holdInvite, spendInvite } from './invites.ts';
 
-const RESERVED = new Set(['admin', 'administrator', 'moderator', 'mod', 'support', 'staff', 'system', 'official', 'security', 'me']);
-const handle = z.string().regex(/^[A-Za-z0-9_]{3,30}$/);
-const displayName = z.string().trim().min(1).max(60);
+/** Handles nobody can simply pick. */
+export const RESERVED = new Set(['admin', 'administrator', 'moderator', 'mod', 'support', 'staff', 'system', 'official', 'security', 'me']);
+export const handle = z.string().regex(/^[A-Za-z0-9_]{3,30}$/);
+export const displayName = z.string().trim().min(1).max(60);
 
-const isUniqueViolation = (error: unknown, constraint: string) =>
+export const isUniqueViolation = (error: unknown, constraint: string) =>
   error instanceof Error && 'code' in error && error.code === '23505' && 'constraint' in error && error.constraint === constraint;
 
 /** Sign-up and web sessions: for people who are signed in but may not have an account. */
@@ -123,7 +126,7 @@ export function signup(deps: Deps): Router {
 }
 
 /** Hides the account at once. purgeDeletedAccounts() erases the content afterwards. */
-async function deleteAccount({ db }: Deps, id: string): Promise<void> {
+export async function deleteAccount({ db }: Pick<Deps, 'db'>, id: string): Promise<void> {
   await tx(db, async (q) => {
     await lockAdmins(q);
     if (await isLastAdmin(q, id)) throw new ApiError(409, 'last_admin');
@@ -148,7 +151,8 @@ async function deleteAccount({ db }: Deps, id: string): Promise<void> {
     await q.query('delete from mutes where muter_id = $1 or muted_id = $1', [id]);
     await q.query('delete from group_invites where user_id = $1 or invited_by = $1', [id]);
     await q.query('delete from join_requests where user_id = $1', [id]);
-    await q.query('delete from api_tokens where user_id = $1', [id]);
+    await dropTokens(q, id);
+    await q.query('delete from notifications where user_id = $1', [id]);
     // Pictures they uploaded go with them, including a banner on a group someone else now runs.
     await q.query('update groups set banner_id = null where banner_id in (select id from media where owner_id = $1)', [id]);
     await q.query('update media set deleted_at = now() where owner_id = $1 and deleted_at is null', [id]);
@@ -169,9 +173,10 @@ export async function isLastAdmin(q: Q, id: string): Promise<boolean> {
 export function accounts({ db, pack }: Deps): Router {
   const router = Router();
 
-  const me = async ({ id, role }: Viewer) => {
+  const me = async (viewer: Viewer) => {
+    const { id, role } = viewer;
     const { rows } = await db.query(
-      `select ${personColumns('u')}, u.bio, ${pictureId('u.banner_id')} as banner, u.role, u.created_at,
+      `select ${personColumns('u')}, u.bio, ${pictureId('u.banner_id')} as banner, u.role, u.created_at, u.notify_reactions, u.notify_comments,
          (select count(*)::int from friendships f where $1 in (f.user_low_id, f.user_high_id) and f.status = 'pending' and f.requested_by <> $1
             and can_view_profile($1, f.requested_by)) as friend_requests,
          (select count(*)::int from group_invites i where i.user_id = $1 and can_view_group($1, i.group_id)) as group_invites,
@@ -179,7 +184,8 @@ export function accounts({ db, pack }: Deps): Router {
             where r.status = 'open' and r.about_user_id is distinct from $1) end as reports
        from users u where u.id = $1`, [id, role]);
     const u = rows[0];
-    return { ...person(u), bio: u.bio, bannerId: u.banner, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites, reports: u.reports } };
+    return { ...person(u), bio: u.bio, bannerId: u.banner, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites, reports: u.reports, notifications: await unread(db, viewer, pack) },
+      notify: { reactions: u.notify_reactions, comments: u.notify_comments } };
   };
 
   router.get('/me', async (_req, res) => { res.json(await me(viewerOf(res))); });

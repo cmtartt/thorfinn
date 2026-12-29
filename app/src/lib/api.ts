@@ -3,8 +3,8 @@ import type { MessageKey } from '../../../packs/messages.ts';
 import { defaultMessages } from '../../../packs/messages.ts';
 import { t } from './text.ts';
 
-export interface Person { id: string; handle: string; displayName: string; avatarId: string | null }
-export interface Me extends Person { bio: string; bannerId: string | null; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number; reports: number } }
+export interface Person { id: string; handle: string; displayName: string; avatarId: string | null; bot: boolean }
+export interface Me extends Person { bio: string; bannerId: string | null; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number; reports: number; notifications: number }; notify: { reactions: boolean; comments: boolean } }
 export type Kind = 'group' | 'circle';
 export type JoinMode = 'invite' | 'approval' | 'open';
 export interface Group {
@@ -37,7 +37,13 @@ export interface Report extends ReportSummary {
 }
 export interface LogEntry { id: string; actorHandle: string; action: string; targetType: string; targetId: string | null; targetHandle: string | null; reason: string; at: string }
 export interface SiteInvite { id: string; status: 'open' | 'used' | 'expired' | 'revoked'; createdAt: string; expiresAt: string; createdBy: string | null; usedBy: string | null }
-export interface Token { id: string; name: string; access: 'read' | 'write'; createdAt: string; expiresAt: string; lastUsedAt: string | null; expired: boolean }
+export interface Token { id: string; name: string; access: 'read' | 'write'; createdAt: string; expiresAt: string; lastUsedAt: string | null; expired: boolean; bot: { id: string; handle: string } | null }
+export interface Bot extends Person { bio: string; createdAt: string; mine: boolean; responsible: Person | null }
+export interface Notification {
+  id: string; kind: 'reaction' | 'comment' | 'thread' | 'removed' | 'group_ban' | 'group_unban' | 'report_closed' | 'new_reports'; at: string; read: boolean;
+  targetType: Target | 'avatar' | 'banner' | 'group_banner' | 'queue'; count: number | null; person: Person | null; postId: string | null; excerpt: string;
+  group: { id: string | null; name: string } | null; rule: string | null; note: string; status: 'actioned' | 'dismissed' | null;
+}
 export interface Page<T> { items: T[]; next: string | null }
 
 export class ApiFailure extends Error {

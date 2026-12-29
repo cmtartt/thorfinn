@@ -62,12 +62,28 @@ export const defaultMessages = {
   // Reporting
   report_title: 'Report to the moderators', report_reason: 'What\u2019s wrong?', report_note: 'Anything they should know? (optional)', report_action: 'Send report',
   report_done: 'Thank you. A moderator will look at it. The person won\u2019t be told who reported them.',
+  // Notifications. They never name who reacted, who reported something or which moderator acted.
+  nav_notifications: 'Notifications', notifications_empty: 'Nothing yet. Reactions, comments and anything moderators decide about you will show up here.', new_mark: 'New',
+  n_reaction_post_one: '1 person reacted to your {post~}', n_reaction_post: '{n} people reacted to your {post~}', n_reaction_comment_one: '1 person reacted to your {comment~}', n_reaction_comment: '{n} people reacted to your {comment~}',
+  n_comment: '{name} commented on your {post~}', n_comment_two: '{name} and 1 other commented on your {post~}', n_comment_many: '{name} and {n} others commented on your {post~}',
+  n_thread: '{name} commented on a {post~} you commented on', n_thread_two: '{name} and 1 other commented on a {post~} you commented on', n_thread_many: '{name} and {n} others commented on a {post~} you commented on',
+  n_removed: 'A moderator removed your {what}', n_removed_named: 'A moderator removed {name}', n_removed_in: 'Your {what} was removed from {name}', n_picture: 'picture', n_banner: 'banner', n_group_banner: 'A moderator removed the banner of {name}',
+  n_group_ban: 'You were banned from {name}', n_group_unban: 'Your ban from {name} was lifted', n_reason: 'Reason: {reason}',
+  n_report_actioned: 'A moderator acted on your report ({what})', n_report_dismissed: 'A moderator looked at your report ({what}) and found nothing to act on', n_new_reports_one: '1 new report to look at', n_new_reports: '{n} new reports to look at',
+  notify_reactions: 'Reactions to what you share', notify_comments: '{comments} on your {posts~}, and on {posts~} you commented on', notify_always: 'You\u2019re always told when a moderator removes something of yours or settles a report you made.',
+  // Bots
+  bot_mark: 'Bot', bots_title: 'Bots', bots_about: 'A bot is an account that a program runs. It\u2019s always marked as a bot, it can never be a moderator, and you answer for the ones you create. Its program signs in with a token made for it below.',
+  bots_none: 'There are no bots.', bot_new: 'Create a bot', bot_yours: 'You\u2019re responsible for it', bot_theirs: '@{name} is responsible for it', bot_nobody: 'Nobody is responsible for it, so it can\u2019t do anything', bot_take: 'Take responsibility',
+  bot_delete: 'Delete bot', bot_delete_title: 'Delete {name}?', bot_delete_body: 'The bot and everything it posted disappear right away and are erased within 30 days. This can\u2019t be undone.', bot_bio: 'About it',
+  token_for: 'Who it acts as', token_for_you: 'You', error_is_a_bot: 'Bots can\u2019t be moderators or admins.', log_bot_create: 'created the bot {who}', log_bot_delete: 'deleted a bot', log_bot_take_over: 'took responsibility for the bot {who}',
+  // Toys
+  toys: 'Extras', copy: 'Copy', copied: 'Copied',
   // Moderation
   nav_moderate: 'Moderation', mod_reports: 'Reports', mod_people: 'People', mod_invites: 'Invites', mod_team: 'Team', mod_log: 'Log',
   status_open: 'Open', status_actioned: 'Action taken', status_dismissed: 'No action', show: 'Show', reports_empty: 'Nothing waiting. Enjoy the quiet.', reports_none: 'Nothing here.',
   target_user: 'Profile', target_group: 'Group', target_post: '{post}', target_comment: '{comment}', reported_times: 'Reported {n} times', report_about: 'About {name}',
   report_heading: 'Reported {what}', report_as_it_was: 'This is a copy from when it was reported.', report_gone: 'No longer on the site.', reported_by: 'Reported by', report_logged: 'Opening a report is recorded in the log.',
-  remove_it: 'Remove {what}', remove_picture: 'Remove picture', remove_title: 'Remove this?', remove_reason: 'Reason, for the log', remove_body: 'It disappears for everyone. This can\u2019t be undone here.', removed: 'Removed.',
+  remove_it: 'Remove {what}', remove_picture: 'Remove picture', remove_title: 'Remove this?', remove_reason: 'Reason, for the log', remove_reason_hint: 'Only the team sees this.', remove_rule: 'What rule did it break? They\u2019ll be told this.', remove_body: 'It disappears for everyone. This can\u2019t be undone here.', removed: 'Removed.',
   mod_remove: 'Remove as moderator', group_remove: 'Remove from {name}', moderate_person: 'Moderator view',
   close_report: 'Finish this report', close_actioned: 'Action taken', close_dismissed: 'No action needed', close_note: 'This closes every open report about the same thing.', handled: 'Handled {date}',
   site_ban: 'Ban from the site', site_ban_title: 'Ban {name} from the site?', site_ban_body: 'They\u2019re locked out right away and everything they\u2019ve shared is hidden. Lifting the ban brings it back.',
@@ -82,7 +98,7 @@ export const defaultMessages = {
   log_group_post_remove: 'removed a {post~} from a group', log_group_comment_remove: 'removed a {comment~} from a group', log_post_remove: 'removed a {post~}', log_comment_remove: 'removed a {comment~}', log_group_remove: 'removed a group', log_avatar_remove: 'removed {who}\u2019s picture', log_banner_remove: 'removed {who}\u2019s banner', log_group_banner_remove: 'removed a group\u2019s banner', log_someone: 'someone who has left',
   log_report_view: 'opened a report', log_report_actioned: 'closed a report: action taken', log_report_dismissed: 'closed a report: no action', log_other: 'took an action',
   // API tokens and the API page. {id} and the like are filled in by whoever calls the API.
-  tokens_title: 'API tokens', tokens_about: 'A token lets a script or another program use the site as you. It can\u2019t moderate, delete your account or make more tokens. Anyone who has it can do the same, so keep it secret.',
+  tokens_title: 'API tokens', tokens_about: 'A token lets a script or another program use the site as you, or as a bot you created. It can\u2019t moderate, delete your account or make more tokens. Anyone who has it can do the same, so keep it secret.',
   token_new: 'Create a token', token_name: 'What it\u2019s for', token_access: 'What it can do', token_read: 'Read only', token_write: 'Read and write', token_days: 'Stops working after', token_days_n: '{n} days',
   token_once: 'Copy it now. It won\u2019t be shown again.', token_copy: 'Copy token', token_dates: 'Until {expires}. {used}', token_used: 'Last used {date}.', token_unused: 'Never used.', token_expired: 'Expired {date}.',
   token_delete: 'Delete token', token_delete_title: 'Delete \u201c{name}\u201d?', token_delete_body: 'Anything using it stops working right away.', tokens_none: 'You have no tokens.', api_link: 'How to use the API',
