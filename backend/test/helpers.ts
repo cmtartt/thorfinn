@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6,14 +7,21 @@ import { loadPack, type SitePack } from '../../packs/index.ts';
 import { privacyVersion } from '../../packs/privacy.ts';
 import { createApp } from '../src/app.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
+import { internalId, type IdKind } from '../src/http.ts';
 import { localStorage } from '../src/storage.ts';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
 import { createInvite } from '../src/modules/invites.ts';
 
-const adminUrl = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5433/postgres';
+export const adminUrl = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5433/postgres';
 export interface Reply { status: number; body: any; headers: Headers; text: string }
-export interface Person { id: string; token: string; handle: string }
+/** `id` is what the API calls them; `uid` is the UUID only the database knows. */
+export interface Person { id: string; uid: string; token: string; handle: string }
+/** Whatever a test asks, no answer may contain a UUID, not even inside a "next page" marker. */
+function noUuids(what: string, text: string, next: unknown) {
+  const all = text + (typeof next === 'string' ? Buffer.from(next, 'base64url').toString() : '');
+  assert.doesNotMatch(all, /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/i, `${what} gives away an internal ID`);
+}
 
 /** A real server on a brand-new real database for each test file. */
 export function setup(adjust: (pack: SitePack) => void = () => {}) {
@@ -61,7 +69,9 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
         ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
       });
       const text = await res.text();
-      return { status: res.status, body: text ? JSON.parse(text) : undefined, headers: res.headers, text };
+      const parsed = text ? JSON.parse(text) : undefined;
+      noUuids(`${method} ${path}`, text, parsed?.next);
+      return { status: res.status, body: parsed, headers: res.headers, text };
     },
     call: (who: Person | string, method: string, path: string, body?: unknown) =>
       t.raw(method, `/v1${path}`, { authorization: `Bearer ${typeof who === 'string' ? who : who.token}` }, body),
@@ -71,33 +81,35 @@ export function setup(adjust: (pack: SitePack) => void = () => {}) {
       const token = `t-${handle}`;
       const res = await t.call(token, 'POST', '/signup', { handle, displayName: handle, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(pack.content.privacyNote), ...(pack.settings.inviteOnly ? { inviteCode: await t.invite() } : {}) });
       if (res.status !== 201) throw new Error(`signup failed: ${res.text}`);
-      if (role !== 'member') await db.query('update users set role = $2 where id = $1', [res.body.id, role]);
-      return { id: res.body.id, token, handle };
+      const uid = await t.uuid('user', res.body.id);
+      if (role !== 'member') await db.query('update users set role = $2 where id = $1', [uid, role]);
+      return { id: res.body.id, uid, token, handle };
     },
     async befriend(a: Person, b: Person) {
       await t.call(a, 'PUT', `/users/${b.id}/friend`);
       await t.call(b, 'PUT', `/users/${a.id}/friend`);
     },
-    // Posts, groups and comments get endpoints in the next slice, so tests add them directly.
+    uuid: (kind: IdKind, id: string) => internalId(db, kind, id),
+    // Straight into the database, which is quicker than asking.
     async group(owner: Person, members: [Person, string][] = []) {
-      const { rows } = await db.query('insert into groups (name, created_by) values ($1, $2) returning id', ['g', owner.id]);
+      const { rows } = await db.query('insert into groups (name, created_by) values ($1, $2) returning id, public_id', ['g', owner.uid]);
       for (const [p, role] of [[owner, 'owner'], ...members] as [Person, string][]) {
-        await db.query('insert into group_members (group_id, user_id, role) values ($1, $2, $3)', [rows[0].id, p.id, role]);
+        await db.query('insert into group_members (group_id, user_id, role) values ($1, $2, $3)', [rows[0].id, p.uid, role]);
       }
-      return rows[0].id as string;
+      return rows[0].public_id as string;
     },
     async post(author: Person, audience: string, groupId: string | null = null) {
       const { rows } = await db.query(
-        'insert into posts (author_id, body, audience, group_id) values ($1, $2, $3, $4) returning id', [author.id, 'hello', audience, groupId]);
-      return rows[0].id as string;
+        'insert into posts (author_id, body, audience, group_id) values ($1, $2, $3, $4) returning public_id', [author.uid, 'hello', audience, groupId && await t.uuid('group', groupId)]);
+      return rows[0].public_id as string;
     },
     async comment(author: Person, postId: string) {
-      const { rows } = await db.query('insert into comments (post_id, author_id, body) values ($1, $2, $3) returning id', [postId, author.id, 'hi']);
-      return rows[0].id as string;
+      const { rows } = await db.query('insert into comments (post_id, author_id, body) values ($1, $2, $3) returning public_id', [await t.uuid('post', postId), author.uid, 'hi']);
+      return rows[0].public_id as string;
     },
     async sees(who: Person, postId: string) { return (await t.call(who, 'GET', `/posts/${postId}`)).status === 200; },
     async seesComment(who: Person, id: string) {
-      return (await db.query('select can_view_comment($1, $2) as ok', [who.id, id])).rows[0].ok as boolean;
+      return (await db.query('select can_view_comment($1, $2) as ok', [who.uid, await t.uuid('comment', id)])).rows[0].ok as boolean;
     },
   };
   return t;

@@ -6,6 +6,7 @@ import { Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import pack from '@site-pack';
 import { SessionProvider, useMe, useSession } from '../lib/session.tsx';
+import { goHome } from '../lib/data.ts';
 import { AppearanceProvider } from '../lib/look.tsx';
 import { t, words } from '../lib/text.ts';
 import { Banned, Join, Offline, PrivacyChanged, Welcome } from '../ui/entry.tsx';
@@ -57,7 +58,7 @@ function Shell() {
         const on = path === href || (href === '/moderate' && path.startsWith('/moderate/'));
         const tone = on ? 'onNav' : 'navMuted';
         return (
-          <Link key={label} href={href} asChild>
+          <Link key={label} href={href} asChild {...(href === '/' ? { onPress: goHome } : {})}>
             <Pressable role="link" aria-label={count ? `${label} (${count})` : label} {...({ 'aria-current': on ? 'page' : undefined } as object)} style={wide
               ? { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, paddingHorizontal: space.m, borderRadius: radius, backgroundColor: on ? c.navActive : 'transparent' }
               : { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 58, gap: 2, backgroundColor: on ? c.navActive : 'transparent' }}>

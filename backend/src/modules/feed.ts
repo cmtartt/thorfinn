@@ -1,48 +1,46 @@
 import { Router } from 'express';
-import { page, PAGE_FETCH, readCursor, viewerOf, type Deps } from '../http.ts';
-import { person } from './accounts.ts';
+import { z } from 'zod';
+import { ApiError, page, PAGE_FETCH, parse, rateLimit, readCursor, viewerOf, type Deps } from '../http.ts';
 import { POST_COLUMNS, POST_HIDDEN, POST_JOINS, shapePost } from './posts.ts';
 
 /**
- * The home feed: entries from you, people you follow and your groups, minus anyone muted.
- * To add an entry type: write a feed_items row when it's created, join its table here,
- * add a line to "hidden", and give it a shape. Types without a line stay hidden.
+ * How much of the firehose one person can read, to slow down copying the whole site. Going further back is what
+ * a copier needs, so that is limited hardest. Opening or refreshing the newest page has its own, looser limit.
  */
-export function feed({ db, pack }: Deps): Router {
+export const FIREHOSE = { newest: { hour: 240 }, older: { hour: 60, day: 240 } };
+
+/**
+ * The main page, newest first and never reordered. Two views:
+ * following: your own posts and those of people you follow. Group posts stay on their group's page.
+ * firehose:  every post you may see, your groups' included.
+ * Both leave out anyone you've muted or blocked.
+ */
+export function feed({ db }: Deps): Router {
   const router = Router();
-  const types = ['post', ...(pack.settings.features.groups ? ['group_created'] : [])];
+  const only = {
+    following: `and p.audience <> 'group' and (p.author_id = $1 or p.author_id in (select followed_id from follows where follower_id = $1))`,
+    // Group staff can see posts by people they've blocked on the group's own page. Not here.
+    firehose: 'and not is_blocked_pair($1, p.author_id)',
+  };
 
   router.get('/feed', async (req, res) => {
+    const me = viewerOf(res).id;
+    const view = parse(z.enum(['following', 'firehose']).default('following'), req.query.view);
     const cursor = readCursor(req);
+    if (view === 'firehose') {
+      const slow = async (key: string, max: number, seconds: number) => {
+        await rateLimit(db, `${key}:${me}`, max, seconds).catch((e: unknown) => { throw e instanceof ApiError ? new ApiError(429, 'firehose_limit') : e; });
+      };
+      if (req.query.cursor === undefined) await slow('firehose-newest', FIREHOSE.newest.hour, 3600);
+      else { await slow('firehose-hour', FIREHOSE.older.hour, 3600); await slow('firehose-day', FIREHOSE.older.day, 86_400); }
+    }
     const { rows } = await db.query(
-      `with sources as materialized (
-         select $1::uuid as id union select followed_id from follows where follower_id = $1
-       ), my_groups as materialized (select group_id from group_members where user_id = $1),
-       muted as materialized (select muted_id from mutes where muter_id = $1)
-       select f.id as feed_id, f.type, f.created_at as feed_at, f.created_at::text as cursor_at, f.id as cursor_id,
-              f.actor_id, a.handle as actor_handle, a.display_name as actor_name, a.avatar_id as actor_avatar,
-              g.id as new_group_id, g.name as new_group_name, g.description as new_group_description,
-              ${POST_COLUMNS}
-       from feed_items f
-       join users a on a.id = f.actor_id
-       left join posts p on f.type = 'post' and p.id = f.subject_id ${POST_JOINS}
-       left join groups g on f.type = 'group_created' and g.id = f.subject_id
-       where f.type = any($5) and (f.created_at, f.id) < ($2::timestamptz, $3::uuid)
-         and (f.actor_id in (select id from sources) or f.group_id in (select group_id from my_groups))
-         and f.actor_id not in (select muted_id from muted)
-         and can_view_item($1, f.actor_id,
-               case f.type when 'post' then p.id is null or ${POST_HIDDEN}
-                           when 'group_created' then g.id is null or g.deleted_at is not null
-                           else true end,
-               f.audience, f.group_id)
-       order by f.created_at desc, f.id desc limit $4`,
-      [viewerOf(res).id, cursor.at, cursor.id, PAGE_FETCH, types]);
-    res.json(page(rows, (r) => ({
-      id: r.feed_id, type: r.type, at: r.feed_at,
-      actor: person({ id: r.actor_id, handle: r.actor_handle, display_name: r.actor_name, avatar_id: r.actor_avatar }),
-      ...(r.type === 'post' ? { post: shapePost(r) } : {}),
-      ...(r.type === 'group_created' ? { group: { id: r.new_group_id, name: r.new_group_name, description: r.new_group_description } } : {}),
-    })));
+      `select ${POST_COLUMNS}, p.created_at::text as cursor_at, p.public_id as cursor_id from posts p ${POST_JOINS}
+       where p.deleted_at is null and p.removed_at is null and (p.created_at, p.public_id) < ($2::timestamptz, $3::text) ${only[view]}
+         and not exists (select 1 from mutes where muter_id = $1 and muted_id = p.author_id)
+         and can_view_item($1, p.author_id, ${POST_HIDDEN}, p.audience, p.group_id)
+       order by p.created_at desc, p.public_id desc limit $4`, [me, cursor.at, cursor.id, PAGE_FETCH]);
+    res.json(page(rows, shapePost));
   });
   return router;
 }

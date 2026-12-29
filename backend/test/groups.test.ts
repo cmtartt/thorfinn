@@ -81,7 +81,7 @@ test('joining and being banned at the same moment never leaves a banned member i
   for (let i = 0; i < 12; i++) {
     const m = await t.join();
     await Promise.all([join(m, g), t.call(owner, 'PUT', `/groups/${g}/bans/${m.id}`, { reason: 'x' }), join(m, g)]);
-    assert.equal((await t.db.query('select 1 from group_members where user_id = $1', [m.id])).rowCount, 0);
+    assert.equal((await t.db.query('select 1 from group_members where user_id = $1', [m.uid])).rowCount, 0);
   }
 });
 

@@ -14,7 +14,7 @@ test('circles are invite-only unless told otherwise, and then nobody outside can
   await t.call(outsider, 'PUT', `/users/${owner.id}/follow`);
   const g = await make(owner, undefined, 'Hidden hearth');
   assert.equal((await view(owner, g)).body.joinMode, 'invite');
-  const missing = '00000000-0000-4000-8000-000000000000';
+  const missing = '00000000000';
   for (const who of [outsider, mod]) {
     for (const [method, tail] of [['GET', ''], ['PUT', '/membership'], ['GET', '/members'], ['GET', '/posts'], ['GET', '/invites']] as const) {
       const [real, none] = [await t.call(who, method, `/groups/${g}${tail}`), await t.call(who, method, `/groups/${missing}${tail}`)];
@@ -96,7 +96,7 @@ test('customization: leaders only, known options only, and older circles get def
   await set(owner, { welcome: 'Come in' });
   const { body } = await view(m, g);
   assert.deepEqual([body.rules, body.welcome, body.ownerTitle, body.moderatorTitle, body.accent], ['Be kind', 'Come in', 'Speaker', '', accent]);
-  await t.db.query(`update groups set settings = '{"accent": "retired", "somethingOld": 1}' where id = $1`, [g]);
+  await t.db.query(`update groups set settings = '{"accent": "retired", "somethingOld": 1}' where id = $1`, [await t.uuid('group', g)]);
   assert.deepEqual([(await view(m, g)).body.accent, (await view(m, g)).body.rules], [t.pack.look.accents[0]!.id, '']);
 });
 
@@ -106,7 +106,7 @@ test('groups stay open and have no circle settings', async () => {
   assert.equal((await t.call(owner, 'PATCH', `/circles/${g}/settings`, { joinMode: 'invite' })).status, 404);
   assert.equal((await invite(owner, g, await t.join())).status, 404);
   assert.equal((await view(owner, g)).body.accent, null);
-  await assert.rejects(t.db.query(`update groups set join_mode = 'invite' where id = $1`, [g]), /only_circles/);
+  await assert.rejects(t.db.query(`update groups set join_mode = 'invite' where id = $1`, [await t.uuid('group', g)]), /only_circles/);
 });
 
 test('blocks and bans hold around invitations and requests', async () => {
@@ -127,7 +127,7 @@ test('a ban and an approval at the same moment never leave a banned member insid
     const m = await t.join();
     await join(m, g);
     await Promise.all([t.call(owner, 'PUT', `/groups/${g}/requests/${m.id}`), t.call(owner, 'PUT', `/groups/${g}/bans/${m.id}`, { reason: 'x' })]);
-    assert.equal((await t.db.query('select 1 from group_members where user_id = $1', [m.id])).rowCount, 0);
+    assert.equal((await t.db.query('select 1 from group_members where user_id = $1', [m.uid])).rowCount, 0);
   }
 });
 

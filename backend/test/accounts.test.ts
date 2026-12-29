@@ -60,8 +60,8 @@ test('a second person waits for the first to finish with an invite, then is refu
     second = tx(t.db, (other) => holdInvite(other, code)).then(() => 'let in', (e) => e.code).finally(() => { settled = true; });
     await new Promise((done) => setTimeout(done, 150));
     assert.equal(settled, false, 'the second person should be waiting');
-    await spendInvite(q, id, winner.id);
-    await assert.rejects(spendInvite(q, id, winner.id), /invalid_invite/);
+    await spendInvite(q, id, winner.uid);
+    await assert.rejects(spendInvite(q, id, winner.uid), /invalid_invite/);
   });
   assert.equal(await second, 'invalid_invite');
 });
@@ -145,16 +145,16 @@ test('deleting an account hides it at once, then erases it', async () => {
   assert.equal(await t.seesComment(friend, c), false);
   assert.equal((await t.call(friend, 'GET', `/users/${gone.id}`)).status, 404);
   assert.deepEqual((await t.call(friend, 'GET', '/me/friends')).body.items, []);
-  const roles = await t.db.query('select user_id, role from group_members where group_id = $1', [g]);
-  assert.equal(roles.rows.find((r) => r.role === 'owner').user_id, heir.id, 'the moderator inherits before a member');
-  assert.ok((await t.db.query('select deleted_at from groups where id = $1', [lonely])).rows[0].deleted_at);
+  const roles = await t.db.query('select user_id, role from group_members where group_id = $1', [await t.uuid('group', g)]);
+  assert.equal(roles.rows.find((r) => r.role === 'owner').user_id, heir.uid, 'the moderator inherits before a member');
+  assert.ok((await t.db.query('select deleted_at from groups where id = $1', [await t.uuid('group', lonely)])).rows[0].deleted_at);
 
   assert.deepEqual(await purge(t.db, t.identity, t.storage), { purged: 1, failed: 0 });
   assert.ok(t.erasedIdentities.includes(gone.token));
-  const left = (await t.db.query('select * from users where id = $1', [gone.id])).rows[0];
+  const left = (await t.db.query('select * from users where id = $1', [gone.uid])).rows[0];
   assert.deepEqual([left.handle, left.auth_provider_id, left.display_name, left.bio], [null, null, '', '']);
   for (const table of ['posts', 'comments']) {
-    assert.equal((await t.db.query(`select 1 from ${table} where author_id = $1`, [gone.id])).rowCount, 0);
+    assert.equal((await t.db.query(`select 1 from ${table} where author_id = $1`, [gone.uid])).rowCount, 0);
   }
   assert.deepEqual(await purge(t.db, t.identity, t.storage), { purged: 0, failed: 0 });
 });

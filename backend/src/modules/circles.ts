@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { tx } from '../db.ts';
 import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, rateLimit, readCursor, viewerOf, type Deps } from '../http.ts';
-import { person } from './accounts.ts';
+import { person, personColumns } from '../people.ts';
 import { admit, changeGroup, circleOptions, GROUP_COLUMNS, holdMember, shapeGroup } from './groups.ts';
 
 /**
@@ -48,7 +48,7 @@ export function circles({ db, pack }: Deps): Router {
   } satisfies { [K in Exclude<keyof typeof options, 'features'> | 'joinMode']: z.ZodType });
   router.patch('/circles/:id/settings', async (req, res) => {
     const me = viewerOf(res).id;
-    const id = idParam(req);
+    const id = await idParam(db, req, 'group');
     const { joinMode: mode, ...changes } = parse(edit, req.body);
     await mustBeCircle(id);
     await changeGroup(db, id, me, ['owner'], (q) => q.query(
@@ -59,21 +59,21 @@ export function circles({ db, pack }: Deps): Router {
   // Invitations --------------------------------------------------------------
   router.get('/me/group-invites', async (_req, res) => {
     const { rows } = await db.query(
-      `select ${GROUP_COLUMNS}, case when can_view_profile($1, u.id) then u.id end as by_id, u.handle, u.display_name, u.avatar_id
+      `select ${GROUP_COLUMNS}, can_view_profile($1, u.id) as by_visible, ${personColumns('u', 'by_')}
        from group_invites v join groups g on g.id = v.group_id join users u on u.id = v.invited_by
        where v.user_id = $1 and can_view_group($1, g.id) order by v.created_at desc limit 100`, [viewerOf(res).id]);
     res.json({
-      items: rows.map((r) => ({ id: r.id, group: shapeGroup(r, accents), invitedBy: r.by_id ? person({ ...r, id: r.by_id }) : null })), next: null,
+      items: rows.map((r) => ({ id: r.id, group: shapeGroup(r, accents), invitedBy: r.by_visible ? person(r, 'by_') : null })), next: null,
     });
   });
   router.delete('/me/group-invites/:id', async (req, res) => {
-    await db.query('delete from group_invites where group_id = $1 and user_id = $2', [idParam(req), viewerOf(res).id]);
+    await db.query('delete from group_invites where group_id = $1 and user_id = $2', [await idParam(db, req, 'group'), viewerOf(res).id]);
     res.status(204).end();
   });
 
   router.put('/groups/:id/invites/:userId', async (req, res) => {
     const me = viewerOf(res).id;
-    const [id, them] = [idParam(req), idParam(req, 'userId')];
+    const [id, them] = [await idParam(db, req, 'group'), await idParam(db, req, 'user', 'userId')];
     await mustBeCircle(id);
     await rateLimit(db, `invite:${me}`, 60, 86_400);
     await changeGroup(db, id, me, ['moderator', 'owner'], async (q) => {
@@ -91,14 +91,14 @@ export function circles({ db, pack }: Deps): Router {
     res.status(204).end();
   });
   router.delete('/groups/:id/invites/:userId', async (req, res) => {
-    const [id, them] = [idParam(req), idParam(req, 'userId')];
+    const [id, them] = [await idParam(db, req, 'group'), await idParam(db, req, 'user', 'userId')];
     await changeGroup(db, id, viewerOf(res).id, ['moderator', 'owner'], (q) => q.query('delete from group_invites where group_id = $1 and user_id = $2', [id, them]));
     res.status(204).end();
   });
 
   // Requests -----------------------------------------------------------------
   router.put('/groups/:id/requests/:userId', async (req, res) => {
-    const [id, them] = [idParam(req), idParam(req, 'userId')];
+    const [id, them] = [await idParam(db, req, 'group'), await idParam(db, req, 'user', 'userId')];
     await changeGroup(db, id, viewerOf(res).id, ['moderator', 'owner'], async (q) => {
       const { rowCount } = await q.query(
         `select 1 from join_requests r join users u on u.id = r.user_id where r.group_id = $1 and r.user_id = $2 and u.deleted_at is null and is_active(u.id) for share of u`, [id, them]);
@@ -108,7 +108,7 @@ export function circles({ db, pack }: Deps): Router {
     res.status(204).end();
   });
   router.delete('/groups/:id/requests/:userId', async (req, res) => {
-    const [id, them] = [idParam(req), idParam(req, 'userId')];
+    const [id, them] = [await idParam(db, req, 'group'), await idParam(db, req, 'user', 'userId')];
     await changeGroup(db, id, viewerOf(res).id, ['moderator', 'owner'], (q) => q.query('delete from join_requests where group_id = $1 and user_id = $2', [id, them]));
     res.status(204).end();
   });
@@ -117,14 +117,14 @@ export function circles({ db, pack }: Deps): Router {
   for (const [path, table, extra] of [['invites', 'group_invites', `''`], ['requests', 'join_requests', 'w.note']] as const) {
     router.get(`/groups/:id/${path}`, async (req, res) => {
       const me = viewerOf(res).id;
-      const id = idParam(req);
+      const id = await idParam(db, req, 'group');
       await changeGroup(db, id, me, ['moderator', 'owner'], async () => {});
       const cursor = readCursor(req, 'oldest');
       const { rows } = await db.query(
-        `select u.id, u.handle, u.display_name, u.avatar_id, ${extra} as note, w.created_at::text as cursor_at, u.id as cursor_id
+        `select ${personColumns('u')}, ${extra} as note, w.created_at::text as cursor_at, u.public_id as cursor_id
          from ${table} w join users u on u.id = w.user_id
-         where w.group_id = $2 and passes_people_rules($1, u.id, false, $2) and (w.created_at, u.id) > ($3::timestamptz, $4::uuid)
-         order by w.created_at, u.id limit $5`, [me, id, cursor.at, cursor.id, PAGE_FETCH]);
+         where w.group_id = $2 and passes_people_rules($1, u.id, false, $2) and (w.created_at, u.public_id) > ($3::timestamptz, $4::text)
+         order by w.created_at, u.public_id limit $5`, [me, id, cursor.at, cursor.id, PAGE_FETCH]);
       res.json(page(rows, (r) => ({ ...person(r), note: r.note })));
     });
   }

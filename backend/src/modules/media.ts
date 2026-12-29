@@ -1,79 +1,119 @@
-import express, { Router } from 'express';
+import express, { Router, type Request, type RequestHandler } from 'express';
+import type pg from 'pg';
 import { z } from 'zod';
 import { tx } from '../db.ts';
 import { ApiError, idParam, notFound, parse, rateLimit, requireRole, viewerOf, type Deps } from '../http.ts';
-import { squarePicture } from '../images.ts';
+import { remakePicture } from '../images.ts';
 import { writeLog } from '../modlog.ts';
+import { changeGroup } from './groups.ts';
 
 export const MAX_UPLOAD = 8 * 1024 * 1024;
 
-export function media({ db, storage }: Deps): Router {
+/** Where a picture goes: a column on someone's account or on a group. */
+interface Place { table: 'users' | 'groups'; column: 'avatar_id' | 'banner_id'; purpose: string; width: number; height: number }
+const AVATAR: Place = { table: 'users', column: 'avatar_id', purpose: 'avatar', width: 512, height: 512 };
+const BANNER: Place = { table: 'users', column: 'banner_id', purpose: 'user_banner', width: 1500, height: 500 };
+const GROUP_BANNER: Place = { ...BANNER, table: 'groups', purpose: 'group_banner' };
+
+/** Puts a picture in place, or takes it away, and marks the one that was there to be erased. */
+async function place(q: pg.PoolClient, { table, column }: Place, id: string, picture: string | null): Promise<void> {
+  const { rows } = await q.query<{ old: string | null }>(`select ${column} as old from ${table} where id = $1 and deleted_at is null for update`, [id]);
+  if (!rows[0]) throw notFound();
+  await q.query(`update ${table} set ${column} = $2 where id = $1`, [id, picture]);
+  await q.query('update media set deleted_at = now() where id = $1', [rows[0].old]);
+}
+
+export function media({ db, storage, pack }: Deps): Router {
   const router = Router();
   const fraction = z.coerce.number().min(0).max(1);
   const cropShape = z.object({ x: fraction, y: fraction, w: fraction.gt(0), h: fraction.gt(0) });
-
-  router.put('/me/avatar', async (_req, res, next) => {
+  const receive: RequestHandler[] = [async (_req, res, next) => {
     await rateLimit(db, `upload:${viewerOf(res).id}`, 30, 3600); // before reading the file
     next();
-  }, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: MAX_UPLOAD }), async (req, res) => {
-    const me = viewerOf(res).id;
+  }, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: MAX_UPLOAD })];
+
+  type Run = (work: (q: pg.PoolClient) => Promise<string>) => Promise<string>;
+  /** Cleans, stores and places an uploaded picture. `run` is the transaction, with whatever permission check it needs. */
+  const upload = async (req: Request, me: string, where: Place, id: string, run: Run): Promise<string> => {
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new ApiError(400, 'unreadable_picture');
-    const crop = req.query.w === undefined ? null : parse(cropShape, req.query);
-    const picture = await squarePicture(req.body, crop);
-    const id = crypto.randomUUID();
-    await storage.put(id, picture.data); // file first: a spare file is harmless, a missing one is not
+    const picture = await remakePicture(req.body, req.query.w === undefined ? null : parse(cropShape, req.query), where);
+    const file = crypto.randomUUID();
+    await storage.put(file, picture.data); // file first: a spare file is harmless, a missing one is not
     try {
-      await tx(db, async (q) => {
-        const { rows } = await q.query<{ avatar_id: string | null }>('select avatar_id from users where id = $1 and deleted_at is null for update', [me]);
-        if (!rows[0]) throw new ApiError(401, 'account_deleted');
-        await q.query(
-          `insert into media (id, owner_id, purpose, content_type, width, height, bytes) values ($1, $2, 'avatar', $3, $4, $5, $6)`,
-          [id, me, picture.contentType, picture.width, picture.height, picture.data.length]);
-        await q.query('update users set avatar_id = $2 where id = $1', [me, id]);
-        await q.query('update media set deleted_at = now() where id = $1', [rows[0].avatar_id]);
+      return await run(async (q) => {
+        const { rows } = await q.query<{ public_id: string }>(
+          'insert into media (id, owner_id, purpose, content_type, width, height, bytes) values ($1, $2, $3, $4, $5, $6, $7) returning public_id',
+          [file, me, where.purpose, picture.contentType, picture.width, picture.height, picture.data.length]);
+        await place(q, where, id, file);
+        return rows[0]!.public_id;
       });
     } catch (error) {
-      await storage.remove(id);
+      await storage.remove(file);
       throw error;
     }
-    res.json({ avatarId: id });
-  });
+  };
 
-  router.delete('/me/avatar', async (_req, res) => {
-    await db.query(
-      `with u as (select id, avatar_id from users where id = $1 for update), m as (update media set deleted_at = now() where id = (select avatar_id from u))
-       update users set avatar_id = null where id = (select id from u)`, [viewerOf(res).id]);
-    res.status(204).end();
-  });
+  for (const [name, where] of [['avatar', AVATAR], ['banner', BANNER]] as const) {
+    router.put(`/me/${name}`, ...receive, async (req, res) => {
+      const me = viewerOf(res).id;
+      res.json({ [`${name}Id`]: await upload(req, me, where, me, (work) => tx(db, work)) });
+    });
+    router.delete(`/me/${name}`, async (_req, res) => {
+      const me = viewerOf(res).id;
+      await tx(db, (q) => place(q, where, me, null));
+      res.status(204).end();
+    });
+  }
+  if (pack.settings.features.groups || pack.settings.features.circles) {
+    router.put('/groups/:id/banner', ...receive, async (req, res) => {
+      const me = viewerOf(res).id;
+      const id = await idParam(db, req, 'group');
+      res.json({ bannerId: await upload(req, me, GROUP_BANNER, id, (work) => changeGroup(db, id, me, ['owner'], work)) });
+    });
+    router.delete('/groups/:id/banner', async (req, res) => {
+      const id = await idParam(db, req, 'group');
+      await changeGroup(db, id, viewerOf(res).id, ['owner'], (q) => place(q, GROUP_BANNER, id, null));
+      res.status(204).end();
+    });
+  }
 
   router.get('/media/:id', async (req, res) => {
     const { id: me, role } = viewerOf(res);
-    const id = idParam(req);
+    const id = await idParam(db, req, 'media');
     // Staff can also open a picture that was reported, unless the report is about them.
     const { rows } = await db.query<{ content_type: string }>(
       `select content_type from media where id = $2 and (can_view_media($1, id)
-         or ($3 and exists (select 1 from reports where snapshot ->> 'avatarId' = $2::text and about_user_id <> $1)))`,
+         or ($3 and exists (select 1 from reports where media.public_id in (snapshot ->> 'avatarId', snapshot ->> 'bannerId') and about_user_id is distinct from $1)))`,
       [me, id, role !== 'member']);
     const data = rows[0] ? await storage.get(id) : null;
     if (!data) throw notFound();
     res.set({ 'Content-Type': rows[0]!.content_type, 'Cache-Control': 'private, max-age=300', 'Content-Security-Policy': `default-src 'none'; sandbox` }).send(data);
   });
 
-  router.post('/mod/users/:id/avatar/remove', requireRole('moderator'), async (req, res) => {
-    const { reason } = parse(z.strictObject({ reason: z.string().trim().min(1).max(1000) }), req.body);
-    const { id: me, role } = viewerOf(res);
-    const them = idParam(req);
-    await tx(db, async (q) => {
-      const { rows } = await q.query<{ avatar_id: string; role: string }>(
-        `select avatar_id, role from users u where id = $2 and avatar_id is not null and deleted_at is null
-           and (can_view_profile($1, id) or exists (select 1 from reports where target_type = 'user' and target_id = u.id)) for update`, [me, them]);
-      if (!rows[0]) throw notFound();
-      if (rows[0].role !== 'member' && role !== 'admin') throw new ApiError(403, 'admins_only');
-      await q.query('update users set avatar_id = null where id = $1', [them]);
-      await q.query('update media set deleted_at = now() where id = $1', [rows[0].avatar_id]);
-      await writeLog(q, { actor: me, action: 'avatar_remove', targetType: 'user', target: them, reason });
+  // Moderators can take down a picture they can see anyway, or one that was reported. Only admins act on other staff.
+  const reason = z.strictObject({ reason: z.string().trim().min(1).max(1000) });
+  const removals = [
+    { path: '/mod/users/:id/avatar/remove', kind: 'user', where: AVATAR, action: 'avatar_remove' },
+    { path: '/mod/users/:id/banner/remove', kind: 'user', where: BANNER, action: 'banner_remove' },
+    { path: '/mod/groups/:id/banner/remove', kind: 'group', where: GROUP_BANNER, action: 'group_banner_remove' },
+  ] as const;
+  for (const { path, kind, where, action } of removals) {
+    router.post(path, requireRole('moderator'), async (req, res) => {
+      const input = parse(reason, req.body);
+      const { id: me, role } = viewerOf(res);
+      const id = await idParam(db, req, kind);
+      const inCharge = kind === 'user' ? 'x.role' : `coalesce((select u.role from group_members m join users u on u.id = m.user_id where m.group_id = x.id and m.role = 'owner'), 'member')`;
+      await tx(db, async (q) => {
+        const { rows } = await q.query<{ role: string }>(
+          `select ${inCharge} as role from ${where.table} x where x.id = $2 and x.${where.column} is not null and x.deleted_at is null
+             and (${kind === 'user' ? 'can_view_profile' : 'can_view_group'}($1, x.id) or exists (select 1 from reports where target_type = '${kind}' and target_id = x.id)) for update`, [me, id]);
+        if (!rows[0]) throw notFound();
+        if (rows[0].role !== 'member' && role !== 'admin') throw new ApiError(403, 'admins_only');
+        await place(q, where, id, null);
+        await writeLog(q, { actor: me, action, targetType: kind, target: id, reason: input.reason, group: kind === 'group' ? id : null });
+      });
+      res.status(204).end();
     });
-    res.status(204).end();
-  });
+  }
   return router;
 }

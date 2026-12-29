@@ -27,7 +27,7 @@ for (const [who, displayName, bio] of people) {
   ids[who] = (await call(who, 'POST', '/signup', { handle: `${who}_test`, displayName, confirmsMinimumAge: true, confirmsPrivacy: privacyVersion(pack.content.privacyNote), ...invite })).id;
   if (bio) await call(who, 'PATCH', '/me', { bio });
 }
-await db.query(`update users set role = 'admin' where id = $1`, [ids.rowan]);
+await db.query(`update users set role = 'admin' where handle = 'rowan_test'`);
 for (const [a, b] of [['wren', 'tamsin'], ['wren', 'otto']] as const) {
   await call(a, 'PUT', `/users/${ids[b]}/friend`);
   await call(b, 'PUT', `/users/${ids[a]}/friend`);

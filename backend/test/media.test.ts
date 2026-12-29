@@ -48,7 +48,7 @@ test('things that are not pictures are refused', async () => {
   assert.equal((await upload(me, Buffer.from('nonsense'))).status, 400);
   assert.equal((await upload(me, Buffer.alloc(9 * 1024 * 1024))).status, 413);
   assert.equal((await upload(me, await picture().png().toBuffer(), 'image/png', '?x=0&y=0&w=5&h=1')).status, 400);
-  assert.equal((await t.db.query('select 1 from media where owner_id = $1', [me.id])).rowCount, 0);
+  assert.equal((await t.db.query('select 1 from media where owner_id = $1', [me.uid])).rowCount, 0);
 });
 
 test('a picture follows the visibility rules', async () => {
@@ -71,9 +71,11 @@ test('replaced and removed pictures stop loading at once, and the files are eras
   assert.equal((await open(viewer, first)).status, 404);
   assert.equal((await t.call(me, 'DELETE', '/me/avatar')).status, 204);
   assert.equal((await open(viewer, second)).status, 404);
+  const files = await Promise.all([first, second].map((id) => t.uuid('media', id)));
+  for (const f of files) assert.ok(await t.storage.get(f));
   await purge(t.db, t.identity, t.storage);
-  for (const id of [first, second]) assert.equal(await t.storage.get(id), null);
-  const third = (await upload(me, jpg)).body.avatarId;
+  for (const f of files) assert.equal(await t.storage.get(f), null);
+  const third = await t.uuid('media', (await upload(me, jpg)).body.avatarId);
   await t.call(me, 'DELETE', '/me');
   await purge(t.db, t.identity, t.storage);
   assert.equal(await t.storage.get(third), null, 'deleting an account erases its picture');
@@ -83,6 +85,7 @@ test('a reported picture is kept for the moderators, then erased', async () => {
   const [me, reporter, mod] = [await t.join(), await t.join(), await t.join('mod', 'moderator')];
   const jpg = await picture().jpeg().toBuffer();
   const { avatarId } = (await upload(me, jpg)).body;
+  const file = await t.uuid('media', avatarId);
   await t.call(reporter, 'POST', '/reports', { targetType: 'user', targetId: me.id, reason: t.pack.content.reportReasons[0]!.id });
   await upload(me, jpg); // swapped for an innocent one
   await purge(t.db, t.identity, t.storage);
@@ -94,5 +97,5 @@ test('a reported picture is kept for the moderators, then erased', async () => {
   assert.equal((await t.call(me, 'GET', '/me')).body.avatarId, null);
   await t.call(mod, 'PATCH', `/mod/reports/${report.id}`, { status: 'actioned' });
   await purge(t.db, t.identity, t.storage);
-  assert.equal(await t.storage.get(avatarId), null);
+  assert.equal(await t.storage.get(file), null);
 });

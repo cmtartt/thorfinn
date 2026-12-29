@@ -1,41 +1,46 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import type { FeedItem } from '../lib/api.ts';
-import { useList } from '../lib/data.ts';
-import { t, when, words } from '../lib/text.ts';
-import { Button, Empty, Icon, IconButton, Loading, Problem, Row, Rule, Screen, space, Txt } from '../ui/kit.tsx';
+import type { Post } from '../lib/api.ts';
+import { onHome, useList } from '../lib/data.ts';
+import { t, words } from '../lib/text.ts';
+import { Button, Empty, IconButton, Loading, Problem, Row, Rule, Screen, Segments, space, Txt } from '../ui/kit.tsx';
 import { Composer, PostView } from '../ui/post.tsx';
 
-/** One entry. Types this version doesn't know show nothing, so new ones can't break old apps. */
-function Entry({ item, onGone }: { item: FeedItem; onGone: () => void }) {
-  if (item.type === 'post' && item.post) return <><Rule /><PostView post={item.post} onGone={onGone} /></>;
-  if (item.type === 'group_created' && item.group) return (
-    <><Rule />
-      <Row gap={space.m} style={{ paddingVertical: space.l, alignItems: 'flex-start' }}>
-        <View style={{ width: 40, alignItems: 'center', paddingTop: 2 }}><Icon name="groups" tone="link" size={26} /></View>
-        <View style={{ flex: 1 }}>
-          <Txt><Link href={{ pathname: '/u/[id]', params: { id: item.actor.id } }}><Txt kind="strong">{item.actor.displayName}</Txt></Link>{` ${t('group_created')}`}</Txt>
-          <Link href={{ pathname: '/g/[id]', params: { id: item.group.id } }}><Txt kind="strong" tone="link">{item.group.name}</Txt></Link>
-          {item.group.description ? <Txt tone="mutedText">{item.group.description}</Txt> : null}
-          <Txt kind="small" tone="mutedText">{when(item.at)}</Txt>
-        </View>
-      </Row></>
-  );
-  return null;
-}
+type Feed = 'following' | 'firehose';
 
-export default function Feed() {
-  const { items, next, error, busy, reload, more, drop } = useList<FeedItem>('/feed');
-  const router = useRouter();
+export default function Home() {
+  // Always opens on the people you follow. Coming back from a post keeps your place; the menu starts over.
+  const [view, setView] = useState<Feed>('following');
+  const [round, setRound] = useState(0); // a new number loads the list afresh
+  const again = () => setRound((n) => n + 1);
+  useEffect(() => onHome(() => setView('following')), []);
   return (
     <Screen>
-      <Row style={{ justifyContent: 'space-between' }}><Txt kind="title">{words.feed}</Txt><IconButton icon="refresh" label={t('refresh')} onPress={reload} /></Row>
-      <Composer onPosted={reload} />
-      <Problem error={error} retry={reload} />
-      {items === null ? (error ? null : <Loading />) : items.length === 0 ? (
-        <Empty title={t('feed_empty_title')} body={t('feed_empty')}><Button label={t('feed_find_people')} onPress={() => router.navigate('/search')} /></Empty>
-      ) : <View>{items.map((item) => <Entry key={item.id} item={item} onGone={() => drop(item.id)} />)}</View>}
-      {next ? <Button label={t('load_more')} busy={busy} onPress={more} /> : null}
+      <Row style={{ justifyContent: 'space-between' }}><Txt kind="title">{words.feed}</Txt><IconButton icon="refresh" label={t('refresh')} onPress={again} /></Row>
+      <Composer onPosted={again} />
+      <Segments label={t('feed_views')} value={view} onChange={setView} options={[['following', words.following], ['firehose', t('firehose')]]} />
+      <Posts key={view} view={view} round={round} onFirehose={() => setView('firehose')} />
     </Screen>
+  );
+}
+
+function Posts({ view, round, onFirehose }: { view: Feed; round: number; onFirehose: () => void }) {
+  const { items, next, error, busy, reload, more, drop } = useList<Post>(`/feed?view=${view}`);
+  const router = useRouter();
+  const [seen, setSeen] = useState(round);
+  useEffect(() => { if (round !== seen) { setSeen(round); void reload(); } }, [round, seen, reload]);
+  return (
+    <View style={{ gap: space.l }}>
+      {items === null ? <Problem error={error} retry={reload} /> : null}
+      {items === null ? (error ? null : <Loading />) : items.length > 0 ? <View>{items.map((p, i) => <View key={p.id}>{i ? <Rule /> : null}<PostView post={p} onGone={() => drop(p.id)} /></View>)}</View>
+        : view === 'firehose' ? <Empty title={t('feed_empty_title')} body={t('firehose_empty')} /> : (
+          <Empty title={t('feed_empty_title')} body={t('feed_empty')}>
+            <Row style={{ flexWrap: 'wrap' }}><Button kind="primary" icon="search" label={t('feed_find_people')} onPress={() => router.navigate('/search')} /><Button label={t('feed_try_firehose')} onPress={onFirehose} /></Row>
+          </Empty>
+        )}
+      {items ? <Problem error={error} /> : null /* down here, next to the button that was pressed */}
+      {next ? <Button label={t('load_more')} busy={busy} onPress={more} /> : null}
+    </View>
   );
 }

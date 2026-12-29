@@ -11,6 +11,7 @@ import { joinModes } from './groups.tsx';
 import { Button, Confirm, Dropdown, Field, IconButton, Loading, Problem, Row, Rule, Sheet, space, Txt, useColors } from './kit.tsx';
 import { kindWords } from './lists.tsx';
 import { PersonRow } from './people.tsx';
+import { PhotoSheet } from './photo.tsx';
 
 type Member = Person & { role: 'member' | 'moderator' | 'owner' };
 
@@ -63,6 +64,7 @@ export function Manage({ group, reload }: { group: Group; reload: () => Promise<
   return (
     <View style={{ gap: space.xl }}>
       {circle ? <><Waiting group={group} what="requests" /><Invite group={group} /></> : null}
+      {group.yourRole === 'owner' ? <SetBanner group={group} reload={reload} /> : null}
       {group.yourRole === 'owner' ? <Details group={group} reload={reload} /> : null}
       <Waiting group={group} what="bans" />
       {group.yourRole === 'owner' ? <Remove group={group} /> : null}
@@ -118,6 +120,16 @@ function Invite({ group }: { group: Group }) {
       ))}
       <Waiting group={group} what="invites" version={sent.length} />
     </View>
+  );
+}
+
+function SetBanner({ group, reload }: { group: Group; reload: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Row>
+      <Button icon="panorama" label={t(group.bannerId ? 'banner_change' : 'banner_add')} onPress={() => setOpen(true)} />
+      {open ? <PhotoSheet kind="banner" path={`/groups/${group.id}/banner`} current={group.bannerId} onSaved={reload} onClose={() => setOpen(false)} /> : null}
+    </Row>
   );
 }
 

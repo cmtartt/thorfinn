@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FIREHOSE } from '../src/modules/feed.ts';
 import { purge } from '../src/purge.ts';
 import { setup, type Person } from './helpers.ts';
 
 const t = setup();
 const say = async (who: Person, body: string, extra: object = { audience: 'everyone' }) => (await t.call(who, 'POST', '/posts', { body, ...extra })).body.id as string;
-const feed = async (who: Person) => (await t.call(who, 'GET', '/feed')).body.items as any[];
-const bodies = async (who: Person) => (await feed(who)).filter((i) => i.type === 'post').map((i) => i.post.body);
+const bodies = async (who: Person, view = 'following') => (await t.call(who, 'GET', `/feed?view=${view}`)).body.items.map((p: any) => p.body);
 const follow = (a: Person, b: Person) => t.call(a, 'PUT', `/users/${b.id}/follow`);
 
 test('posts need text or a safe link, within limits', async () => {
@@ -21,7 +21,7 @@ test('posts need text or a safe link, within limits', async () => {
   assert.equal(await post({ body: 'x', audience: 'everyone', groupId: me.id }), 400, 'a group post cannot be made public by mistake');
 });
 
-test('the feed holds you, people you follow and your groups, newest first', async () => {
+test('following holds you and people you follow; the firehose holds everything you may see; both newest first', async () => {
   const [me, followed, friend, stranger, groupie] = [await t.join(), await t.join(), await t.join(), await t.join(), await t.join()];
   await follow(me, followed);
   await t.befriend(me, friend);
@@ -32,12 +32,14 @@ test('the feed holds you, people you follow and your groups, newest first', asyn
   await say(followed, 'not for me', { audience: 'friends' });
   await say(friend, 'for friends', { audience: 'friends' });
   await say(stranger, 'stranger');
-  await say(groupie, 'in group', { audience: 'group', groupId: g });
+  await say(followed, 'in group', { audience: 'group', groupId: g });
+  await say(me, 'mine in group', { audience: 'group', groupId: g });
   await say(groupie, 'outside group');
-  assert.deepEqual(await bodies(me), ['in group', 'for friends', 'followed', 'mine']);
-  const created = (await feed(me)).find((i) => i.type === 'group_created');
-  assert.deepEqual([created.group.name, created.actor.id], ['New place', followed.id]);
-  assert.equal((await feed(stranger)).some((i) => i.type === 'group_created'), false);
+  assert.deepEqual(await bodies(me), ['for friends', 'followed', 'mine'], 'group posts stay on their own page');
+  assert.deepEqual((await bodies(me, 'firehose')).slice(0, 7), ['outside group', 'mine in group', 'in group', 'stranger', 'for friends', 'followed', 'mine']);
+  assert.deepEqual((await bodies(stranger, 'firehose')).slice(0, 4), ['outside group', 'stranger', 'followed', 'mine'], 'no private posts, and no group posts from outside');
+  assert.equal((await t.call(me, 'GET', '/feed')).text, (await t.call(me, 'GET', '/feed?view=following')).text, 'following is the default');
+  assert.equal((await t.call(me, 'GET', '/feed?view=popular')).status, 400);
 });
 
 test('mutes, blocks, bans, deletions and unfollows all reach the feed', async () => {
@@ -60,24 +62,35 @@ test('mutes, blocks, bans, deletions and unfollows all reach the feed', async ()
     assert.deepEqual(await bodies(me), [name]);
     await act(me, them, p);
     assert.deepEqual(await bodies(me), [], name);
+    const still = name === 'unfollow' || name === 'removed as a follower';
+    assert.equal((await bodies(me, 'firehose')).includes(name), still, `${name}, in the firehose`);
   }
 });
 
-test('a mute also covers shared groups', async () => {
-  const [me, them] = [await t.join(), await t.join()];
+test('muted and blocked people stay out of the firehose, even in a group you run', async () => {
+  const [me, them, other] = [await t.join(), await t.join(), await t.join()];
   const g = (await t.call(me, 'POST', '/groups', { name: 'g' })).body.id;
-  await t.call(them, 'PUT', `/groups/${g}/membership`);
+  for (const p of [them, other]) await t.call(p, 'PUT', `/groups/${g}/membership`);
   await say(them, 'loud', { audience: 'group', groupId: g });
-  assert.deepEqual(await bodies(me), ['loud']);
+  await say(other, 'blocked one', { audience: 'group', groupId: g });
+  assert.deepEqual((await bodies(me, 'firehose')).slice(0, 2), ['blocked one', 'loud']);
   await t.call(me, 'PUT', `/users/${them.id}/mute`);
-  assert.deepEqual(await bodies(me), []);
-  assert.equal((await t.call(me, 'GET', `/groups/${g}/posts`)).body.items.length, 1, 'but not the group page');
+  await t.call(me, 'PUT', `/users/${other.id}/block`);
+  assert.ok(!(await bodies(me, 'firehose')).some((b: string) => ['loud', 'blocked one'].includes(b)));
+  assert.equal((await t.call(me, 'GET', `/groups/${g}/posts`)).body.items.length, 2, 'but not off the group page');
 });
 
-test('an entry type the server does not know stays out of the feed', async () => {
-  const me = await t.join();
-  await t.db.query(`insert into feed_items (type, actor_id, subject_id, audience) values ('mystery', $1, $1, 'everyone')`, [me.id]);
-  assert.deepEqual(await feed(me), []);
+test('the firehose has a reading limit: loose for the newest page, tight for going back', async () => {
+  const [me, other] = [await t.join(), await t.join()];
+  for (let i = 0; i < 21; i++) await say(me, String(i));
+  const { next } = (await t.call(me, 'GET', '/feed?view=firehose')).body;
+  const older = () => t.call(me, 'GET', `/feed?view=firehose&cursor=${next}`);
+  const statuses = (await Promise.all(Array.from({ length: FIREHOSE.older.hour + 3 }, older))).map((r) => r.status);
+  assert.equal(statuses.filter((s) => s === 200).length, FIREHOSE.older.hour);
+  assert.deepEqual([(await older()).status, (await older()).body.error], [429, 'firehose_limit']);
+  assert.equal((await t.call(me, 'GET', '/feed?view=firehose')).status, 200, 'the newest page still opens');
+  assert.equal((await t.call(me, 'GET', '/feed')).status, 200, 'and so does following');
+  assert.equal((await t.call(other, 'GET', `/feed?view=firehose&cursor=${next}`)).status, 200, 'one person\u2019s limit is their own');
 });
 
 test('a long feed pages without gaps or repeats while new posts arrive', async () => {
@@ -87,7 +100,7 @@ test('a long feed pages without gaps or repeats while new posts arrive', async (
   let cursor = '';
   for (;;) {
     const { body } = await t.call(me, 'GET', `/feed${cursor && `?cursor=${cursor}`}`);
-    seen.push(...body.items.map((i: any) => i.post.body));
+    seen.push(...body.items.map((i: any) => i.body));
     await say(me, 'late');
     if (!body.next) break;
     cursor = body.next;
@@ -120,8 +133,8 @@ test('deleted posts and comments are erased after 30 days', async () => {
   const me = await t.join();
   const [old, recent] = [await say(me, 'old'), await say(me, 'recent')];
   for (const p of [old, recent]) await t.call(me, 'DELETE', `/posts/${p}`);
-  await t.db.query(`update posts set deleted_at = now() - interval '31 days' where id = $1`, [old]);
+  await t.db.query(`update posts set deleted_at = now() - interval '31 days' where id = $1`, [await t.uuid('post', old)]);
   await purge(t.db, t.identity, t.storage);
-  const left = await t.db.query('select id from posts where author_id = $1', [me.id]);
-  assert.deepEqual(left.rows.map((r) => r.id), [recent]);
+  const left = await t.db.query('select public_id from posts where author_id = $1', [me.uid]);
+  assert.deepEqual(left.rows.map((r) => r.public_id), [recent]);
 });

@@ -18,7 +18,7 @@ function fake(changes: Partial<Checker> = {}) {
   return { sent, checker };
 }
 const write = async (who: Person, body: string, audience = 'everyone', extra = {}) => (await t.call(who, 'POST', '/posts', { body, audience, ...extra })).body.id as string;
-const waiting = async () => (await t.db.query(`select target_id from checks where state = 'waiting'`)).rows.map((r) => r.target_id as string);
+const waiting = async () => (await t.db.query(`select public_id_of(target_type, target_id) as id from checks where state = 'waiting'`)).rows.map((r) => r.id as string);
 const clear = () => t.db.query('delete from checks');
 
 test('only what every member can see is ever sent, with nothing about who wrote it', async () => {
@@ -32,7 +32,7 @@ test('only what every member can see is ever sent, with nothing about who wrote 
   const inCircle = await write(author, 'circle words', 'group', { groupId: circle });
   for (const id of [open, friends, inGroup, inCircle]) assert.equal((await t.call(author, 'POST', `/posts/${id}/comments`, { body: `reply on ${id === open ? 'open' : 'private'}` })).status, 201);
   // Even if a private one somehow got in line, it isn't sent.
-  for (const id of [friends, inGroup, inCircle]) await t.db.query(`insert into checks (target_type, target_id) values ('post', $1)`, [id]);
+  for (const id of [friends, inGroup, inCircle]) await t.db.query(`insert into checks (target_type, target_id) values ('post', $1)`, [await t.uuid('post', id)]);
   const { sent, checker } = fake();
   const out = await runChecks(t.db, checker, options);
   assert.deepEqual(sent.sort(), ['open words\nhttps://a.test/x', 'reply on open']);
@@ -53,7 +53,7 @@ test('a flag becomes a report from nobody, changes nothing for the author, and c
   const opened = (await t.call(mod, 'GET', `/mod/reports/${item.id}`)).body;
   assert.deepEqual([opened.reporter, opened.note, opened.content.body, opened.others[0].reporter.id], [null, 'Looks bad.', 'a bad post', reader.id]);
   assert.equal((await t.call(mod, 'PATCH', `/mod/reports/${item.id}`, { status: 'dismissed' })).status, 204);
-  assert.equal((await t.db.query(`select 1 from reports where target_id = $1 and status = 'open'`, [p])).rowCount, 0);
+  assert.equal((await t.db.query(`select 1 from reports where target_id = $1 and status = 'open'`, [await t.uuid('post', p)])).rowCount, 0);
   assert.equal((await t.call(author, 'GET', '/mod/checks')).status, 404, 'members see no trace');
 });
 
@@ -143,14 +143,14 @@ test('a changed privacy note must be confirmed before anything else, except leav
   const old = t.pack.content.privacyNote;
   // The app is told about a note by restarting with it, so stand in for that by changing what they agreed to.
   await t.db.query(`insert into privacy_notes (version, body) values ('older', 'Older wording')`);
-  await t.db.query(`delete from privacy_confirmations where user_id = any($1::uuid[])`, [[stays.id, leaves.id]]);
-  await t.db.query(`update users set privacy_version = 'older' where id = any($1::uuid[])`, [[stays.id, leaves.id]]);
-  await t.db.query(`insert into privacy_confirmations (user_id, version) values ($1, 'older'), ($2, 'older')`, [stays.id, leaves.id]);
+  await t.db.query(`delete from privacy_confirmations where user_id = any($1::uuid[])`, [[stays.uid, leaves.uid]]);
+  await t.db.query(`update users set privacy_version = 'older' where id = any($1::uuid[])`, [[stays.uid, leaves.uid]]);
+  await t.db.query(`insert into privacy_confirmations (user_id, version) values ($1, 'older'), ($2, 'older')`, [stays.uid, leaves.uid]);
   for (const [method, path] of [['GET', '/me'], ['GET', '/feed'], ['POST', '/posts']] as const) assert.equal((await t.call(stays, method, path)).body.error, 'privacy_unconfirmed');
   assert.equal((await t.call(stays, 'POST', '/me/privacy', { confirmsPrivacy: 'older' })).body.error, 'privacy_changed');
   assert.equal((await t.call(stays, 'POST', '/me/privacy', { confirmsPrivacy: privacyVersion(old) })).status, 204);
   assert.equal((await t.call(stays, 'GET', '/me')).status, 200);
-  const history = async (p: Person) => (await t.db.query('select n.body from privacy_confirmations c join privacy_notes n using (version) where user_id = $1 order by confirmed_at', [p.id])).rows.map((r) => r.body);
+  const history = async (p: Person) => (await t.db.query('select n.body from privacy_confirmations c join privacy_notes n using (version) where user_id = $1 order by confirmed_at', [p.uid])).rows.map((r) => r.body);
   assert.deepEqual(await history(stays), ['Older wording', old], 'both are on record');
   assert.equal((await t.call(leaves, 'DELETE', '/me')).status, 204, 'saying no is always possible');
   await purge(t.db, t.identity, t.storage);

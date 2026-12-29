@@ -9,6 +9,7 @@ import { Appearance } from '../ui/appearance.tsx';
 import { DeleteAccount, Guidelines } from '../ui/entry.tsx';
 import { Button, Field, Loading, Problem, Row, Rule, Screen, space, Txt } from '../ui/kit.tsx';
 import { PersonRow } from '../ui/people.tsx';
+import { Tokens } from '../ui/tokens.tsx';
 
 export default function Settings() {
   const me = useMe();
@@ -29,6 +30,7 @@ export default function Settings() {
         <Problem error={error} />
         <Row><Button kind="primary" label={t('save')} disabled={!displayName.trim()} busy={busy} onPress={save} />{saved ? <Txt tone="mutedText" aria-live="polite">{t('saved')}</Txt> : null}</Row>
       </View>
+      {me.role === 'admin' ? <><Rule /><Tokens /></> : null}
       <Rule /><Hidden kind="block" /><Rule /><Hidden kind="mute" /><Rule /><Guidelines /><Rule />
       <View style={{ gap: space.s }}><Txt kind="heading">{t('privacy_title')}</Txt><Txt>{pack.content.privacyNote}</Txt></View>
       <Rule /><Row><Button icon="logout" label={t('sign_out')} onPress={signOut} /></Row>

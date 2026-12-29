@@ -10,7 +10,7 @@ export async function createInvite(q: Queryable, createdBy: string | null, valid
   const code = randomBytes(16).toString('base64url');
   const { rows } = await q.query<{ id: string; expires_at: Date }>(
     `insert into invites (code_hash, created_by, expires_at) values ($1, $2, now() + make_interval(days => $3))
-     returning id, expires_at`,
+     returning public_id as id, expires_at`,
     [hash(code), createdBy, validDays],
   );
   return { id: rows[0]!.id, code, expiresAt: rows[0]!.expires_at };
@@ -43,12 +43,12 @@ export function invites({ db, pack }: Deps): Router {
   router.get('/invites', async (req, res) => {
     const cursor = readCursor(req);
     const { rows } = await db.query(
-      `select i.id, i.expires_at, i.created_at, i.created_at::text as cursor_at, i.id as cursor_id, c.handle as created_by, u.handle as used_by,
+      `select i.public_id as id, i.expires_at, i.created_at, i.created_at::text as cursor_at, i.public_id as cursor_id, c.handle as created_by, u.handle as used_by,
               case when used_at is not null then 'used' when revoked_at is not null then 'revoked'
                    when expires_at <= now() then 'expired' else 'open' end as status
        from invites i left join users c on c.id = i.created_by left join users u on u.id = i.used_by
-       where (i.created_at, i.id) < ($1::timestamptz, $2::uuid)
-       order by i.created_at desc, i.id desc limit $3`,
+       where (i.created_at, i.public_id) < ($1::timestamptz, $2::text)
+       order by i.created_at desc, i.public_id desc limit $3`,
       [cursor.at, cursor.id, PAGE_FETCH],
     );
     res.json(page(rows, (r) => ({ id: r.id, status: r.status, createdAt: r.created_at, expiresAt: r.expires_at, createdBy: r.created_by, usedBy: r.used_by })));
@@ -56,7 +56,7 @@ export function invites({ db, pack }: Deps): Router {
 
   router.delete('/invites/:id', async (req, res) => {
     const { rowCount } = await db.query(
-      'update invites set revoked_at = coalesce(revoked_at, now()) where id = $1 and used_at is null', [idParam(req)]);
+      'update invites set revoked_at = coalesce(revoked_at, now()) where id = $1 and used_at is null', [await idParam(db, req, 'invite')]);
     if (!rowCount) throw notFound();
     res.status(204).end();
   });

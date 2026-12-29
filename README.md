@@ -82,6 +82,7 @@ Your test data stays. To start over with fresh test members instead, run `docker
 | `packs/schema.ts` | What a pack may set, and the checks it must pass |
 | `backend/migrations/002_visibility.sql` | **The visibility rule.** Every query for member content must use it |
 | `packs/messages.ts` | Every sentence the app shows; a pack can replace any of them |
+| `packs/api.ts` | What an API token may do, and its limits. The app's `/api` page is made from it |
 | `app/src/` | The app: `screens` are pages, `ui` is shared pieces, `lib` is data |
 | `backend/src/modules/` | One file per feature |
 | `backend/test/` | Tests against a real PostgreSQL database |
@@ -91,7 +92,10 @@ Your test data stays. To start over with fresh test members instead, run `docker
 1. Anything that returns member content goes through `can_view_item`, `can_view_post`, `can_view_comment` or `can_view_profile`.
 2. No community terms, colors or on-screen sentences in core code. The API returns codes such as `banned`; the app words them.
 3. Never edit a migration that has run on a live site. Add a new numbered file.
-4. Secrets stay in AWS, never in a pack, a script or `site.conf`.
+4. IDs that leave the server are the short `public_id`, never the internal UUID. The tests fail if one gets out.
+5. Reaction counts are public, but who reacted is not. No answer from the API may give it away.
+6. A new API route is closed to tokens until it is added to `packs/api.ts`.
+7. Secrets stay in AWS, never in a pack, a script or `site.conf`.
 
 ## Putting it on AWS
 

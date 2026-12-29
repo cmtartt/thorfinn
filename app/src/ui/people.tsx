@@ -5,7 +5,7 @@ import pack from '@site-pack';
 import { api, loadPicture, type Person } from '../lib/api.ts';
 import { useAction } from '../lib/data.ts';
 import { t } from '../lib/text.ts';
-import { Button, Choice, Field, Problem, Row, Sheet, space, Txt, useColors } from './kit.tsx';
+import { Button, Choice, Field, Problem, Row, Sheet, space, Txt, useColors, useRadius } from './kit.tsx';
 
 /** Someone's picture, or the first letter of their name if they have none. */
 export function Avatar({ person, size = 40 }: { person: Person; size?: number }) {
@@ -21,6 +21,24 @@ export function Avatar({ person, size = 40 }: { person: Person; size?: number })
     <View aria-hidden style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.navActive, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {url ? <Image source={{ uri: url }} style={{ width: size, height: size }} alt="" />
         : <Txt kind="strong" tone="onNav" maxScale={1} style={{ fontSize: size * 0.42, lineHeight: size * 0.6 }}>{[...person.displayName][0]?.toUpperCase()}</Txt>}
+    </View>
+  );
+}
+/** A wide picture across the top of a page. With none set, or one that can't be loaded, there is nothing there. */
+export function Banner({ id }: { id: string | null }) {
+  const c = useColors();
+  const radius = useRadius();
+  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    setUrl(undefined);
+    if (id) void loadPicture(id).then((u) => { if (current) setUrl(u); });
+    return () => { current = false; };
+  }, [id]);
+  if (!id || url === null) return null;
+  return (
+    <View aria-hidden style={{ width: '100%', aspectRatio: 3, borderRadius: radius * 2, overflow: 'hidden', backgroundColor: c.surface }}>
+      {url ? <Image source={{ uri: url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" alt="" /> : null}
     </View>
   );
 }

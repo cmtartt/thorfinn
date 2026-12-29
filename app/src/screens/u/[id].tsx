@@ -5,7 +5,7 @@ import { api, type Profile } from '../../lib/api.ts';
 import { useAction, useLoad } from '../../lib/data.ts';
 import { monthYear, t, words } from '../../lib/text.ts';
 import { Button, Confirm, Empty, Icon, IconButton, Loading, Problem, Row, Screen, Sheet, space, Txt } from '../../ui/kit.tsx';
-import { Avatar, ReportSheet } from '../../ui/people.tsx';
+import { Avatar, Banner, ReportSheet } from '../../ui/people.tsx';
 import { useMe } from '../../lib/session.tsx';
 import { PostsBy } from '../../ui/lists.tsx';
 
@@ -22,6 +22,7 @@ function Someone({ id }: { id: string }) {
   if (!p) return <Screen><Loading /></Screen>;
   return (
     <Screen>
+      <Banner id={p.bannerId} />
       <Row gap={space.l} style={{ alignItems: 'flex-start' }}>
         <Avatar person={p} size={64} />
         <View style={{ flex: 1 }}>

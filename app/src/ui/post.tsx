@@ -7,6 +7,7 @@ import { useAction } from '../lib/data.ts';
 import { t, when, words } from '../lib/text.ts';
 import { Button, Confirm, Dropdown, Box, Field, Icon, IconButton, Problem, Row, Sheet, space, Txt, useColors, useRadius } from './kit.tsx';
 import { RemoveSheet } from './moderation.tsx';
+import { Reactions } from './reactions.tsx';
 import { Avatar, ReportSheet } from './people.tsx';
 import { useMe } from '../lib/session.tsx';
 
@@ -99,6 +100,7 @@ export function PostView({ post, full, onGone }: { post: Post; full?: boolean; o
       {post.body ? <Txt selectable numberOfLines={long ? 10 : undefined}>{post.body}</Txt> : null}
       {long ? <Link href={href}><Txt kind="strong" tone="link">{t('read_more')}</Txt></Link> : null}
       {post.linkUrl ? <OutsideLink url={post.linkUrl} /> : null}
+      <Reactions path={`/posts/${post.id}`} item={post} />
       <Row gap={space.xl} style={{ flexWrap: 'wrap' }}>
         {full || !pack.settings.features.comments ? null : (
           <Link href={href} asChild>
@@ -119,7 +121,7 @@ export function CommentView({ comment, onGone, group }: { comment: Comment; onGo
   return (
     <Row gap={space.m} style={{ alignItems: 'flex-start', paddingVertical: space.m }}>
       <Avatar person={comment.author} size={32} />
-      <View style={{ flex: 1, gap: space.xs }}><Byline person={comment.author} at={comment.createdAt} /><Txt selectable>{comment.body}</Txt></View>
+      <View style={{ flex: 1, gap: space.xs }}><Byline person={comment.author} at={comment.createdAt} /><Txt selectable>{comment.body}</Txt><Reactions path={`/comments/${comment.id}`} item={comment} /></View>
       <Actions type="comment" id={comment.id} mine={comment.author.id === me.id} onGone={onGone} group={group} />
     </Row>
   );

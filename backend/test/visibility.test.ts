@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setup } from './helpers.ts';
 
 const t = setup();
-const missing = '00000000-0000-4000-8000-000000000000';
+const missing = '00000000000';
 
 test('every combination of the visibility rules matches the spec', async (t2) => {
   // An independent, plain-language version of the nine rules, compared with the
@@ -14,7 +14,7 @@ test('every combination of the visibility rules matches the spec', async (t2) =>
   const roles = ['none', 'member', 'moderator', 'owner', 'group_banned'] as const;
   const audiences = ['everyone', 'friends', 'group'] as const;
   const [v, a, x] = [await t.join('v'), await t.join('a'), await t.join('x')];
-  const g = await t.group(x);
+  const g = await t.uuid('group', await t.group(x));
   await t.db.query('update group_members set role = $2 where group_id = $1', [g, 'member']); // free the owner slot
   const q = await t.db.connect();
   let checked = 0;
@@ -24,22 +24,22 @@ test('every combination of the visibility rules matches the spec', async (t2) =>
   const set = async (who: string, state: string) => {
     await q.query('update users set deleted_at = case when $2 then now() end where id = $1', [who, state === 'deleted']);
     await q.query('delete from bans where user_id = $1', [who]);
-    if (state === 'banned') await q.query(`insert into bans (user_id, reason, issued_by) values ($1, 'x', $2)`, [who, x.id]);
+    if (state === 'banned') await q.query(`insert into bans (user_id, reason, issued_by) values ($1, 'x', $2)`, [who, x.uid]);
   };
   for (const viewer of people) for (const author of people) for (const block of blocks)
   for (const friend of friends) for (const role of roles) {
-    await set(v.id, viewer);
-    await set(a.id, author);
+    await set(v.uid, viewer);
+    await set(a.uid, author);
     await q.query('delete from blocks');
-    if (block === 'viewer') await q.query('insert into blocks values ($1, $2)', [v.id, a.id]);
-    if (block === 'author') await q.query('insert into blocks values ($1, $2)', [a.id, v.id]);
+    if (block === 'viewer') await q.query('insert into blocks values ($1, $2)', [v.uid, a.uid]);
+    if (block === 'author') await q.query('insert into blocks values ($1, $2)', [a.uid, v.uid]);
     await q.query('delete from friendships');
     if (friend !== 'none') await q.query(
       `insert into friendships (user_low_id, user_high_id, requested_by, status, accepted_at)
-       values (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $1, $3, case when $3 = 'accepted' then now() end)`, [v.id, a.id, friend]);
-    await q.query('delete from group_members where user_id = $1', [v.id]);
-    if (role !== 'none') await q.query('insert into group_members values ($1, $2, $3)', [g, v.id, role === 'group_banned' ? 'member' : role]);
-    if (role === 'group_banned') await q.query(`insert into bans (user_id, group_id, reason, issued_by) values ($1, $2, 'x', $3)`, [v.id, g, x.id]);
+       values (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $1, $3, case when $3 = 'accepted' then now() end)`, [v.uid, a.uid, friend]);
+    await q.query('delete from group_members where user_id = $1', [v.uid]);
+    if (role !== 'none') await q.query('insert into group_members values ($1, $2, $3)', [g, v.uid, role === 'group_banned' ? 'member' : role]);
+    if (role === 'group_banned') await q.query(`insert into bans (user_id, group_id, reason, issued_by) values ($1, $2, 'x', $3)`, [v.uid, g, x.uid]);
 
     for (const same of [false, true]) for (const hidden of [false, true]) for (const audience of audiences) {
       const expected = (() => {
@@ -55,7 +55,7 @@ test('every combination of the visibility rules matches the spec', async (t2) =>
         return role !== 'none' && role !== 'group_banned';              // 8, 9
       })();
       const { rows } = await q.query('select can_view_item($1, $2, $3, $4, $5) as ok',
-        [v.id, same ? v.id : a.id, hidden, audience, audience === 'group' ? g : null]);
+        [v.uid, same ? v.uid : a.uid, hidden, audience, audience === 'group' ? g : null]);
       assert.equal(rows[0].ok, expected, JSON.stringify({ viewer, author, block, friend, role, same, hidden, audience }));
       checked++;
       if (expected) visible++;
@@ -122,11 +122,11 @@ test('group posts are hidden from outsiders, leavers, banned members and deleted
   const [author, outsider, leaver, banned, stays] = [await t.join(), await t.join(), await t.join(), await t.join(), await t.join()];
   const g = await t.group(author, [[leaver, 'member'], [banned, 'member'], [stays, 'member']]);
   const p = await t.post(author, 'group', g);
-  await t.db.query('delete from group_members where group_id = $1 and user_id = $2', [g, leaver.id]);
-  await t.db.query(`insert into bans (user_id, group_id, reason, issued_by) values ($1, $2, 'x', $3)`, [banned.id, g, author.id]);
+  await t.db.query('delete from group_members where group_id = $1 and user_id = $2', [await t.uuid('group', g), leaver.uid]);
+  await t.db.query(`insert into bans (user_id, group_id, reason, issued_by) values ($1, $2, 'x', $3)`, [banned.uid, await t.uuid('group', g), author.uid]);
   for (const who of [outsider, leaver, banned]) assert.equal(await t.sees(who, p), false);
   assert.equal(await t.sees(stays, p), true);
-  await t.db.query('update groups set deleted_at = now() where id = $1', [g]);
+  await t.db.query('update groups set deleted_at = now() where id = $1', [await t.uuid('group', g)]);
   assert.equal(await t.sees(stays, p), false);
 });
 

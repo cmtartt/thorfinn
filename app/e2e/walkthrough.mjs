@@ -53,6 +53,42 @@ await step('join: the note, the checks, and in', async () => {
   await text(nova, /quiet here/).waitFor();
   assert.equal(await nova.evaluate(() => JSON.parse(localStorage.getItem('appearance')).theme), themes.at(-1), 'and it carries on after joining');
 });
+const tab = (p, name) => p.getByRole('tab', { name, exact: true }).filter({ visible: true });
+await step('feeds: Following is empty and points to the firehose; the menu always starts on Following', async () => {
+  await button(nova, 'Find people').waitFor();
+  await button(nova, 'Drink from the firehose').click();
+  await text(nova, /helped you most/).waitFor();
+  assert.equal(await tab(nova, 'Firehose').getAttribute('aria-selected'), 'true');
+  assert.equal(await text(nova, /for friends/).count(), 0, 'no private posts');
+  await nova.getByRole('article').filter({ hasText: /helped you most/ }).getByRole('link', { name: '2 comments' }).click();
+  await text(nova, 'Meeting people in person, once I felt ready.').waitFor();
+  await button(nova, 'Back').click();
+  await text(nova, /helped you most/).waitFor();
+  assert.equal(await tab(nova, 'Firehose').getAttribute('aria-selected'), 'true', 'coming back from a post keeps your place');
+  if (process.env.SHOTS) await nova.screenshot({ path: `${process.env.SHOTS}/firehose.png` });
+  await link(nova, 'Search').click();
+  await link(nova, 'Home').click();
+  await text(nova, /quiet here/).waitFor();
+  assert.equal(await tab(nova, 'Following').getAttribute('aria-selected'), 'true');
+});
+await step('reactions: react, change it, take it back, and it is remembered', async () => {
+  await tab(nova, 'Firehose').click();
+  const post = nova.getByRole('article').filter({ hasText: /helped you most/, visible: true });
+  const press = (name) => post.getByRole('button', { name, exact: true }).click();
+  await press('Like');
+  await post.getByRole('button', { name: 'Like: 1' }).waitFor();
+  await press('Cheers');
+  await post.getByRole('button', { name: 'Cheers: 1' }).waitFor();
+  assert.equal(await post.getByRole('button', { name: 'Like', exact: true }).getAttribute('aria-pressed'), 'false');
+  await nova.reload();
+  await tab(nova, 'Firehose').click();
+  await post.getByRole('button', { name: 'Cheers: 1' }).waitFor();
+  assert.equal(await post.getByRole('button', { name: 'Cheers: 1' }).getAttribute('aria-pressed'), 'true');
+  await press('Cheers: 1');
+  await post.getByRole('button', { name: 'Cheers', exact: true }).waitFor();
+  await link(nova, 'Home').click();
+  await text(nova, /quiet here/).waitFor();
+});
 await step('post: a fast double click publishes once', async () => {
   await nova.locator('#compose').fill('Test: hello from Nova');
   await button(nova, 'Publish').dblclick();
@@ -141,8 +177,10 @@ await step('block: they vanish from the feed, and can be unblocked in Settings',
   await button(wren, 'Unblock').waitFor({ state: 'detached' });
 });
 await step('hidden and missing pages look the same, and the back button works', async () => {
-  await wren.goto('http://localhost:8081/post/00000000-0000-4000-8000-000000000000');
-  await text(wren, 'Not available').waitFor();
+  for (const id of ['00000000000', '00000000-0000-4000-8000-000000000000']) {
+    await wren.goto(`http://localhost:8081/post/${id}`);
+    await text(wren, 'Not available').waitFor();
+  }
   await wren.goto('http://localhost:8081/post/nonsense');
   await text(wren, 'Not available').waitFor();
   await wren.goto('http://localhost:8081/search');
@@ -232,6 +270,32 @@ await step('picture: choose, zoom, use, see it, and remove it', async () => {
   await button(nova, 'Remove picture').click();
   await button(nova, 'Add a picture').waitFor();
 });
+await step('banners: set one, others see it, and only an owner gets the button on a group', async () => {
+  await button(nova, 'Add a banner').click();
+  await nova.getByTestId('photo-file').setInputFiles(process.env.PHOTO);
+  await nova.getByLabel('Zoom').fill('1.5');
+  await button(nova, 'Use this picture').click();
+  await button(nova, 'Change banner').waitFor();
+  const wide = () => [...document.querySelectorAll('img')].some((i) => i.src.startsWith('blob:') && i.naturalWidth === 1500 && i.naturalHeight === 500);
+  await nova.waitForFunction(wide);
+  if (process.env.SHOTS) await nova.screenshot({ path: `${process.env.SHOTS}/banner-phone.png` });
+  const { id } = await call('nova', 'GET', '/me');
+  await wren.goto(`http://localhost:8081/u/${id}`);
+  await wren.waitForFunction(wide);
+  const mine = (await call('wren', 'GET', '/groups?kind=group&mine=1')).items.find((g) => g.name === 'Test Readers');
+  await wren.goto(`http://localhost:8081/g/${mine.id}`);
+  await wren.getByRole('tab', { name: 'Manage' }).click();
+  await button(wren, 'Add a banner').click();
+  await wren.getByTestId('photo-file').setInputFiles(process.env.PHOTO);
+  if (process.env.SHOTS) { await wren.waitForTimeout(400); await wren.screenshot({ path: `${process.env.SHOTS}/banner-sheet.png` }); }
+  await button(wren, 'Use this picture').click();
+  await button(wren, 'Change banner').waitFor();
+  await wren.waitForFunction(wide);
+  if (process.env.SHOTS) await wren.screenshot({ path: `${process.env.SHOTS}/banner-group.png` });
+  await nova.goto(`http://localhost:8081/g/${mine.id}`);
+  await nova.waitForFunction(wide);
+  assert.equal(await nova.getByRole('tab', { name: 'Manage' }).count(), 0);
+});
 let rowan;
 await step('moderation: see a report made twice, remove the post, ban, and close it', async () => {
   rowan = await enter('rowan', { width: 1200, height: 900 });
@@ -316,6 +380,52 @@ await step('admin: make a moderator, whose phone then shows the tools, within li
   assert.equal(await button(tamsin, 'Ban from the site').count(), 0, 'moderators cannot act on admins');
   assert.equal(await tamsin.getByRole('combobox', { name: 'Role' }).count(), 0);
 });
+await step('moderation: a reported banner is shown in the report, and can be removed', async () => {
+  const { id } = await call('nova', 'GET', '/me');
+  await call('otto', 'POST', '/reports', { targetType: 'user', targetId: id, reason: 'other', note: 'Test: look at the banner' });
+  const report = (await call('rowan', 'GET', '/mod/reports')).items.find((r) => r.targetId === id);
+  await rowan.goto(`http://localhost:8081/moderate/report/${report.id}`);
+  await rowan.waitForFunction(() => [...document.querySelectorAll('img')].some((i) => i.naturalWidth === 1500));
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/banner-report.png` });
+  await button(rowan, 'Remove banner').click();
+  await rowan.getByLabel('Reason, for the log').fill('Test: banner');
+  await button(rowan, 'Delete').click();
+  await button(rowan, 'Remove banner').waitFor({ state: 'detached' });
+  assert.equal((await call('nova', 'GET', '/me')).bannerId, null);
+  await button(rowan, 'Action taken').click();
+  await rowan.getByRole('tab', { name: 'Log' }).click();
+  await text(rowan, /removed @novatest\u2019s banner/).waitFor();
+});
+await step('tokens: an admin makes one, sees it once, uses it, and deletes it', async () => {
+  await link(rowan, 'Settings').click();
+  await button(rowan, 'Create a token').click();
+  await rowan.getByLabel(/What it.s for/).fill('Test script');
+  assert.equal(await rowan.getByRole('combobox', { name: 'What it can do' }).inputValue(), 'read', 'read only unless changed');
+  assert.equal(await rowan.getByRole('combobox', { name: 'Stops working after' }).inputValue(), '90');
+  await button(rowan, 'Create a token').last().click();
+  const token = await rowan.locator('#new-token').textContent();
+  assert.match(token, /^api_/);
+  await text(rowan, /Never used/).waitFor();
+  if (process.env.SHOTS) { await rowan.locator('#new-token').evaluate((n) => { n.dataset.real = n.textContent; n.textContent = 'api_(shown once, hidden in this picture)'; }); await rowan.screenshot({ path: `${process.env.SHOTS}/tokens.png` }); }
+  assert.equal((await call(token, 'GET', '/me')).handle, 'rowan_test');
+  assert.equal((await call(token, 'POST', '/posts', { body: 'x', audience: 'everyone' })).error, 'token_read_only');
+  await button(rowan, 'How to use the API').click();
+  await rowan.getByRole('heading', { name: 'Using the API' }).waitFor();
+  await text(rowan, 'GET /feed?view=firehose').waitFor();
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/api.png` });
+  await button(rowan, 'Back').click();
+  await rowan.waitForURL('**/settings');
+  await rowan.reload();
+  await text(rowan, /Last used/).waitFor();
+  assert.equal(await rowan.locator('#new-token').count(), 0, 'and never again');
+  await button(rowan, 'Delete token').click();
+  await button(rowan, 'Delete token').last().click();
+  await text(rowan, 'You have no tokens.').waitFor();
+  assert.equal((await call(token, 'GET', '/me')).error, 'invalid_token');
+  await link(wren, 'Settings').click();
+  await wren.getByRole('heading', { name: 'Settings' }).waitFor();
+  assert.equal(await text(wren, 'API tokens').count(), 0, 'members see nothing about tokens');
+});
 await step('members see no trace of moderation', async () => {
   await wren.goto('http://localhost:8081/moderate');
   await text(wren, 'Not available').waitFor();
@@ -361,7 +471,7 @@ await step('copy link: opens the post after signing in, but only for people who 
   await post.getByRole('button', { name: 'Copy link' }).click();
   await post.getByRole('button', { name: 'Link copied' }).waitFor();
   const url = await p.evaluate(() => navigator.clipboard.readText());
-  assert.match(url, /^http:\/\/localhost:8081\/post\/[0-9a-f-]{36}$/);
+  assert.match(url, /^http:\/\/localhost:8081\/post\/[0-9A-Za-z]{11}$/);
   for (const [who, sees] of [['tamsin', false], ['wren', true]]) { // Tamsin isn't the author's friend
     const fresh = await (await browser.newContext()).newPage();
     await fresh.goto(url);
@@ -396,10 +506,10 @@ for (const size of ['standard', 'largest']) await step(`no sideways scrolling on
   const p = await enter('wren', { width: 320, height: 640 });
   await p.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);
   const me = await call('wren', 'GET', '/me');
-  const post = (await call('wren', 'GET', '/feed')).items.find((i) => i.post).post;
+  const post = (await call('wren', 'GET', '/feed')).items[0];
   const circle = (await call('wren', 'GET', '/groups?kind=circle&mine=1')).items[0];
   const report = (await call('rowan', 'GET', '/mod/reports')).items[0];
-  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`]) {
+  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`, '/api']) {
     await p.goto(`http://localhost:8081${path}`);
     await p.waitForTimeout(700);
     const wide = await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length);
@@ -407,7 +517,7 @@ for (const size of ['standard', 'largest']) await step(`no sideways scrolling on
   }
   const staff = await enter('rowan', { width: 320, height: 640 });
   await staff.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);
-  for (const path of ['/moderate', `/moderate/report/${report.id}`, `/moderate/person/${post.author.id}`]) {
+  for (const path of ['/settings', '/moderate', `/moderate/report/${report.id}`, `/moderate/person/${post.author.id}`]) {
     await staff.goto(`http://localhost:8081${path}`);
     await staff.waitForTimeout(700);
     assert.equal(await staff.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length), 0, path);

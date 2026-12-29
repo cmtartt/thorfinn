@@ -4,38 +4,40 @@ import { defaultMessages } from '../../../packs/messages.ts';
 import { t } from './text.ts';
 
 export interface Person { id: string; handle: string; displayName: string; avatarId: string | null }
-export interface Me extends Person { bio: string; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number; reports: number } }
+export interface Me extends Person { bio: string; bannerId: string | null; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number; reports: number } }
 export type Kind = 'group' | 'circle';
 export type JoinMode = 'invite' | 'approval' | 'open';
 export interface Group {
-  id: string; kind: Kind; name: string; description: string; joinMode: JoinMode; accent: string | null;
+  id: string; kind: Kind; name: string; description: string; joinMode: JoinMode; accent: string | null; bannerId: string | null;
   yourRole: 'member' | 'moderator' | 'owner' | null; status: 'member' | 'invited' | 'requested' | 'none';
   joinedAt?: string; rules?: string; welcome?: string; ownerTitle?: string; moderatorTitle?: string;
 }
-export interface Post {
+/** How many of each, and your own. Nobody can see who reacted, so there is nothing else to ask for. */
+export interface Reacted { reactions: Record<string, number>; yourReaction: string | null }
+export interface Post extends Reacted {
   id: string; body: string; linkUrl: string | null; audience: 'everyone' | 'friends' | 'group'; createdAt: string;
   commentCount: number; author: Person; group: { id: string; name: string; yourRole: Group['yourRole'] } | null;
 }
-export interface Comment { id: string; body: string; createdAt: string; author: Person }
-export interface FeedItem { id: string; type: string; at: string; actor: Person; post?: Post; group?: { id: string; name: string; description: string } }
+export interface Comment extends Reacted { id: string; body: string; createdAt: string; author: Person }
 export interface Profile extends Person {
-  bio: string; joinedAt: string;
+  bio: string; bannerId: string | null; joinedAt: string;
   relationship: null | { following: boolean; followsYou: boolean; muted: boolean; friendship: 'none' | 'friends' | 'request_sent' | 'request_received' };
 }
 export type Role = Me['role'];
 export type Target = 'user' | 'group' | 'post' | 'comment';
 export interface StaffPerson extends Person { role: Role; banned: boolean }
 export interface StaffProfile extends StaffPerson {
-  bio: string; joinedAt: string; reports: { open: number; actioned: number } | null;
+  bio: string; bannerId: string | null; joinedAt: string; reports: { open: number; actioned: number } | null;
   bans: { reason: string; internalNote: string; at: string; by: string; liftedAt: string | null }[];
 }
-export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string; createdAt: string; about: Person | null; times: number }
+export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string | null; createdAt: string; about: Person | null; times: number }
 export interface Report extends ReportSummary {
-  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Person | null; stillThere: boolean;
+  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Person | null; stillThere: boolean; hasBanner: boolean;
   aboutStanding: { role: Role; banned: boolean; deleted: boolean } | null; others: { id: string; reason: string; note: string; createdAt: string; reporter: Person | null }[];
 }
-export interface LogEntry { id: string; actorHandle: string; action: string; targetType: string; targetId: string; targetHandle: string | null; reason: string; at: string }
+export interface LogEntry { id: string; actorHandle: string; action: string; targetType: string; targetId: string | null; targetHandle: string | null; reason: string; at: string }
 export interface SiteInvite { id: string; status: 'open' | 'used' | 'expired' | 'revoked'; createdAt: string; expiresAt: string; createdBy: string | null; usedBy: string | null }
+export interface Token { id: string; name: string; access: 'read' | 'write'; createdAt: string; expiresAt: string; lastUsedAt: string | null; expired: boolean }
 export interface Page<T> { items: T[]; next: string | null }
 
 export class ApiFailure extends Error {

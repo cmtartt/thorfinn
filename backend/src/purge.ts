@@ -25,6 +25,8 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
         await q.query('delete from group_invites where user_id = $1 or invited_by = $1', [user.id]);
         await q.query('delete from join_requests where user_id = $1', [user.id]);
         await q.query('delete from privacy_confirmations where user_id = $1', [user.id]);
+        for (const type of ['post', 'comment']) await q.query(`delete from ${type}_reactions where user_id = $1`, [user.id]);
+        await q.query('delete from api_tokens where user_id = $1', [user.id]);
         await q.query('delete from comments where author_id = $1', [user.id]);
         await q.query('delete from feed_items where actor_id = $1', [user.id]);
         await q.query('delete from posts where author_id = $1', [user.id]); // and the comments on them
@@ -43,12 +45,13 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
   await db.query(`delete from comments where deleted_at < now() - interval '30 days'`);
   await db.query(`delete from feed_items f using posts p where f.type = 'post' and f.subject_id = p.id and p.deleted_at < now() - interval '30 days'`);
   await db.query(`delete from posts where deleted_at < now() - interval '30 days'`);
+  await db.query(`delete from api_tokens where expires_at < now() - interval '30 days'`);
   await db.query(`delete from checks where created_at < now() - interval '90 days'`);
   await db.query(`update reports set snapshot = null, note = '' where handled_at < now() - interval '90 days' and (snapshot is not null or note <> '')`);
   // Replaced, removed and deleted pictures. One in an open report is kept until staff have dealt with it.
   const gone = await db.query<{ id: string }>(
     `select id from media m where deleted_at is not null
-       and not exists (select 1 from reports r where r.status = 'open' and r.snapshot ->> 'avatarId' = m.id::text)`);
+       and not exists (select 1 from reports r where r.status = 'open' and m.public_id in (r.snapshot ->> 'avatarId', r.snapshot ->> 'bannerId'))`);
   for (const { id } of gone.rows) {
     try {
       await storage.remove(id);

@@ -18,6 +18,7 @@ const pack: SitePack = {
     friend: 'Friend', friends: 'Friends', follow: 'Follow', following: 'Following', followers: 'Followers',
     block: 'Block', mute: 'Mute', report: 'Report', feed: 'Home',
   },
+  reactions: [{ id: 'like', label: 'Like', icon: 'thumb-up' }, { id: 'thanks', label: 'Thanks', emoji: '\u{1F64F}' }],
   messages: {},
   content: {
     welcome: 'Welcome to the example community.',
