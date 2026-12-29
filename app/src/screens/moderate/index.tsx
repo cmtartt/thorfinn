@@ -8,7 +8,7 @@ import { useMe } from '../../lib/session.tsx';
 import { t, when } from '../../lib/text.ts';
 import { defaultMessages, type MessageKey } from '../../../../packs/messages.ts';
 import { Button, Choice, Dropdown, Empty, Field, Icon, Loading, Problem, Row, Rule, Screen, Segments, space, Txt } from '../../ui/kit.tsx';
-import { CopyButton, Mark, reasonName, roleName, targetName } from '../../ui/moderation.tsx';
+import { atHandle, CopyButton, Mark, ProfileLink, reasonName, roleName, sentence, targetName } from '../../ui/moderation.tsx';
 import { Avatar } from '../../ui/people.tsx';
 
 type Tab = 'reports' | 'people' | 'invites' | 'team' | 'flags' | 'log';
@@ -40,15 +40,18 @@ function Reports() {
           {items.map((r) => (
             <View key={r.id}>
               <Link href={{ pathname: '/moderate/report/[id]', params: { id: r.id } }} asChild>
-                <Pressable role="link" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.m }}>
+                <Pressable role="link" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingTop: space.m, paddingBottom: r.about ? space.xs : space.m }}>
                   <View style={{ flex: 1 }}>
                     <Txt kind="strong">{reasonName(r.reason)}</Txt>
-                    <Txt kind="small" tone="mutedText">{[targetName(r.targetType), r.about ? t('report_about', { name: r.about.displayName || r.about.id.slice(0, 8) }) : null, when(r.createdAt)].filter(Boolean).join(' \u00b7 ')}</Txt>
+                    <Txt kind="small" tone="mutedText">{`${targetName(r.targetType)} \u00b7 ${when(r.createdAt)}`}</Txt>
                     {r.times > 1 ? <Txt kind="small" tone="danger" style={{ fontWeight: '700' }}>{t('reported_times', { n: r.times })}</Txt> : null}
                   </View>
                   <Icon name="chevron-right" tone="mutedText" />
                 </Pressable>
-              </Link><Rule />
+              </Link>
+              {/* Beside the report's link, not in it: a link can't hold another. */}
+              {r.about ? <Txt kind="small" tone="mutedText" style={{ paddingBottom: space.m }}>{sentence('report_about', 'name', <ProfileLink id={r.about.id} linked={r.about.hasProfile}>{r.about.displayName || r.about.id.slice(0, 8)}</ProfileLink>)}</Txt> : null}
+              <Rule />
             </View>
           ))}
         </View>
@@ -151,14 +154,15 @@ function Invites() {
 
 function Log() {
   const { items, next, busy, error, more, reload } = useList<LogEntry>('/mod/log');
-  const says = (l: LogEntry) => t((`log_${l.action}` in defaultMessages ? `log_${l.action}` : 'log_other') as MessageKey, { who: l.targetHandle ? `@${l.targetHandle}` : t('log_someone') });
+  const says = (l: LogEntry) => sentence((`log_${l.action}` in defaultMessages ? `log_${l.action}` : 'log_other') as MessageKey, 'who',
+    <ProfileLink id={l.targetId ?? ''} linked={l.targetHasProfile}>{atHandle(l.targetHandle)}</ProfileLink>);
   return (
     <View>
       <Problem error={error} retry={reload} />
       {items === null ? (error ? null : <Loading />) : items.length === 0 ? <Txt tone="mutedText">{t('reports_none')}</Txt> : items.map((l) => (
         <View key={l.id}>
           <View style={{ paddingVertical: space.m }}>
-            <Txt><Txt kind="strong">{`@${l.actorHandle}`}</Txt>{` ${says(l)}`}</Txt>
+            <Txt><Txt kind="strong"><ProfileLink id={l.actorId} linked={l.actorHasProfile}>{atHandle(l.actorHandle)}</ProfileLink></Txt> {says(l)}</Txt>
             {l.reason ? <Txt>{l.reason}</Txt> : null}
             <Txt kind="small" tone="mutedText">{new Date(l.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</Txt>
           </View><Rule />

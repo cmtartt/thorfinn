@@ -6,7 +6,7 @@ import { useBack, useLoad } from '../../../lib/data.ts';
 import { useMe } from '../../../lib/session.tsx';
 import { monthYear, t, when } from '../../../lib/text.ts';
 import { Button, Empty, Loading, Row, Rule, Screen, space, Txt } from '../../../ui/kit.tsx';
-import { BanButton, Mark, RemoveSheet, roleName, RolePicker } from '../../../ui/moderation.tsx';
+import { atHandle, BanButton, Mark, ProfileLink, RemoveSheet, roleName, RolePicker, sentence } from '../../../ui/moderation.tsx';
 import { Avatar, Banner, BotMark } from '../../../ui/people.tsx';
 
 export default function PersonScreen() {
@@ -25,7 +25,7 @@ export default function PersonScreen() {
       <Row gap={space.l} style={{ alignItems: 'flex-start' }}>
         <Avatar person={p} size={64} />
         <View style={{ flex: 1 }}>
-          <Row style={{ flexWrap: 'wrap' }}><Txt kind="title">{p.displayName}</Txt>{p.bot ? <BotMark /> : null}</Row>
+          <Row style={{ flexWrap: 'wrap' }}><Txt kind="title"><ProfileLink id={p.id} linked={p.hasProfile}>{p.displayName}</ProfileLink></Txt>{p.bot ? <BotMark /> : null}</Row>
           <Txt tone="mutedText">{`@${p.handle} \u00b7 ${roleName(p.role)}`}</Txt>
           <Txt kind="small" tone="mutedText">{t('joined', { date: monthYear(p.joinedAt) })}</Txt>
           {p.banned ? <Mark>{t('banned_mark')}</Mark> : null}
@@ -45,7 +45,7 @@ export default function PersonScreen() {
         {p.bans.length === 0 ? <Txt tone="mutedText">{t('no_bans')}</Txt> : p.bans.map((b) => (
           <View key={b.at}>
             <Txt kind="strong">{b.reason}</Txt>{b.internalNote ? <Txt>{b.internalNote}</Txt> : null}
-            <Txt kind="small" tone="mutedText">{t('ban_by', { date: when(b.at), by: b.by })}{b.liftedAt ? ` \u00b7 ${t('ban_lifted', { date: when(b.liftedAt) })}` : ''}</Txt>
+            <Txt kind="small" tone="mutedText">{sentence('ban_by', 'by', <ProfileLink id={b.byId} linked={b.byHasProfile}>{atHandle(b.by)}</ProfileLink>, { date: when(b.at) })}{b.liftedAt ? ` \u00b7 ${t('ban_lifted', { date: when(b.liftedAt) })}` : ''}</Txt>
           </View>
         ))}
       </View>

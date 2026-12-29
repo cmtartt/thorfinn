@@ -302,6 +302,10 @@ await step('moderation: see a report made twice, remove the post, ban, and close
   rowan = await enter('rowan', { width: 1200, height: 900 });
   await rowan.getByRole('link', { name: 'Moderation (3)' }).click();
   await text(rowan, 'Reported 2 times').waitFor();
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/report-links.png` });
+  await rowan.getByRole('link', { name: 'Marlow Test', exact: true }).first().click();
+  await rowan.getByRole('heading', { name: 'Marlow Test' }).waitFor();
+  await rowan.goBack();
   await rowan.getByRole('link', { name: /Reported 2 times/ }).click();
   await text(rowan, /Pretend this one breaks the rules/).waitFor();
   await text(rowan, 'Test report. Please take a look.').waitFor();
@@ -316,6 +320,10 @@ await step('moderation: see a report made twice, remove the post, ban, and close
   await rowan.getByLabel(/Private note/).fill('Test: private');
   await button(rowan, 'Ban').click();
   await text(rowan, 'Banned').waitFor();
+  // A banned person has no profile to open, so the name stops being a link.
+  await rowan.getByRole('link', { name: /Marlow Test/ }).filter({ visible: true }).waitFor({ state: 'detached' });
+  await text(rowan, 'Marlow Test').waitFor();
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/report-banned.png` });
   await button(rowan, 'Action taken').click();
   await rowan.getByRole('link', { name: 'Moderation (2)' }).waitFor();
   assert.equal(await text(rowan, 'Reported 2 times').count(), 0);
@@ -330,6 +338,14 @@ await step('moderation: find a banned person, read their history, and let them b
   await button(rowan, 'Lift site ban').last().click();
   await button(rowan, 'Ban from the site').waitFor();
   await text(rowan, /Lifted/).waitFor();
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/person-links.png` });
+  await text(rowan, /by @rowan_test/).getByRole('link', { name: '@rowan_test' }).waitFor();
+  await rowan.getByRole('heading', { name: 'Marlow Test' }).getByRole('link').click();
+  await rowan.waitForURL('**/u/*');
+  await button(rowan, 'Moderator view').click();
+  await text(rowan, /Lifted/).waitFor();
+  await rowan.goBack();
+  await rowan.goBack();
   assert.equal((await call('marlow', 'GET', '/me')).handle, 'marlow_test');
 });
 if (invited) await step('moderation: an invite made here really lets someone in, and shows as used', async () => {
@@ -350,13 +366,17 @@ if (!invited) await step('moderation: no invites tab on an open site, and the lo
   assert.equal(await rowan.getByRole('tab', { name: 'Invites' }).count(), 0);
   await rowan.getByRole('tab', { name: 'Log' }).click();
   await text(rowan, /@rowan_test banned @marlow_test/).waitFor();
+  if (process.env.SHOTS) await rowan.screenshot({ path: `${process.env.SHOTS}/log-links.png` });
+  await text(rowan, /@rowan_test banned @marlow_test/).getByRole('link', { name: '@marlow_test' }).click();
+  await rowan.getByRole('heading', { name: 'Marlow Test' }).waitFor();
+  await rowan.goBack();
 });
 if (process.env.CHECK) await step('moderation: the automatic check flags a post, says so, and can be told it was wrong', async () => {
   const res = await fetch('http://localhost:3000/v1/posts', { method: 'POST', headers: { authorization: 'Bearer tamsin', 'content-type': 'application/json' }, body: JSON.stringify({ body: 'Test post. Please flag me.', audience: 'everyone' }) });
   assert.equal(res.status, 201);
   await rowan.waitForTimeout(6000);
   await rowan.getByRole('tab', { name: 'Reports' }).click();
-  await rowan.getByRole('link', { name: /About Tamsin/ }).last().click();
+  await text(rowan, /^About Tamsin/).last().locator('..').getByRole('link').first().click();
   await text(rowan, 'Automatic check').waitFor();
   await text(rowan, 'Test flag, not a real judgment.').waitFor();
   await text(rowan, 'Test post. Please flag me.').waitFor();

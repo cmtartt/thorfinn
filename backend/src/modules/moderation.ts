@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { tx } from '../db.ts';
 import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, readCursor, requireRole, viewerOf, type Deps, type Role } from '../http.ts';
 import { writeLog } from '../modlog.ts';
-import { person, personColumns, pictureId } from '../people.ts';
+import { person, personColumns, pictureId, profileColumn, staffPerson } from '../people.ts';
 import { dropTokens } from './tokens.ts';
 import { isLastAdmin, lockAdmins } from './accounts.ts';
 
@@ -90,16 +90,16 @@ export function moderation({ db }: Deps): Router {
   router.get('/mod/users/:id', async (req, res) => {
     const me = viewerOf(res).id;
     const id = await idParam(db, req, 'user');
-    const { rows } = await db.query(`select ${personColumns('u')}, u.role, u.bio, ${pictureId('u.banner_id')} as banner, u.created_at, ${banned} as banned from users u where u.id = $1 and u.deleted_at is null`, [id]);
+    const { rows } = await db.query(`select ${personColumns('u')}, u.role, u.bio, ${pictureId('u.banner_id')} as banner, u.created_at, ${banned} as banned, ${profileColumn('$2', 'u')} from users u where u.id = $1 and u.deleted_at is null`, [id, me]);
     if (!rows[0]) throw notFound();
     const bans = await db.query(
-      `select b.reason, b.internal_note, b.created_at, b.lifted_at, i.handle as by from bans b join users i on i.id = b.issued_by
-       where b.user_id = $1 and b.group_id is null order by b.created_at desc limit 50`, [id]);
+      `select b.reason, b.internal_note, b.created_at, b.lifted_at, i.handle as by, i.public_id as by_id, ${profileColumn('$2', 'i', 'by_')} from bans b join users i on i.id = b.issued_by
+       where b.user_id = $1 and b.group_id is null order by b.created_at desc limit 50`, [id, me]);
     const reports = await db.query(
       `select count(*) filter (where status = 'open')::int as open, count(*) filter (where status = 'actioned')::int as actioned from reports where about_user_id = $1`, [id]);
     res.json({
-      ...listed(rows[0]), bio: rows[0].bio, bannerId: rows[0].banner, joinedAt: rows[0].created_at,
-      bans: bans.rows.map((b) => ({ reason: b.reason, internalNote: b.internal_note, at: b.created_at, by: b.by, liftedAt: b.lifted_at })),
+      ...listed(rows[0]), ...staffPerson(rows[0]), bio: rows[0].bio, bannerId: rows[0].banner, joinedAt: rows[0].created_at,
+      bans: bans.rows.map((b) => ({ reason: b.reason, internalNote: b.internal_note, at: b.created_at, by: b.by, byId: b.by_id, byHasProfile: b.by_has_profile, liftedAt: b.lifted_at })),
       reports: id === me ? null : reports.rows[0], // nobody learns of reports about themselves
     });
   });
@@ -108,6 +108,7 @@ export function moderation({ db }: Deps): Router {
     const cursor = readCursor(req);
     const { rows } = await db.query(
       `select l.public_id as id, l.action, l.target_type, l.reason, l.created_at, u.public_id as actor_id, u.handle, tu.handle as target_handle,
+              ${profileColumn('$4', 'u', 'actor_')}, ${profileColumn('$4', 'tu', 'target_')},
               public_id_of(l.target_type, l.target_id) as target_id, public_id_of('group', l.group_id) as group_id, l.created_at::text as cursor_at, l.public_id as cursor_id
        from moderation_log l join users u on u.id = l.actor_id
        left join users tu on l.target_type = 'user' and tu.id = l.target_id
@@ -118,8 +119,8 @@ export function moderation({ db }: Deps): Router {
        order by l.created_at desc, l.public_id desc limit $3`,
       [cursor.at, cursor.id, PAGE_FETCH, viewerOf(res).id]);
     res.json(page(rows, (r) => ({
-      id: r.id, actorId: r.actor_id, actorHandle: r.handle, action: r.action,
-      targetType: r.target_type, targetId: r.target_id, targetHandle: r.target_handle, groupId: r.group_id, reason: r.reason, at: r.created_at,
+      id: r.id, actorId: r.actor_id, actorHandle: r.handle, actorHasProfile: r.actor_has_profile, action: r.action,
+      targetType: r.target_type, targetId: r.target_id, targetHandle: r.target_handle, targetHasProfile: r.target_has_profile, groupId: r.group_id, reason: r.reason, at: r.created_at,
     })));
   });
 
