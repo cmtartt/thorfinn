@@ -2,15 +2,16 @@ import { Link, Stack, usePathname, type Href } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, View } from 'react-native';
+import { AppState, Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import pack from '@site-pack';
 import { SessionProvider, useMe, useSession } from '../lib/session.tsx';
 import { goHome } from '../lib/data.ts';
 import { AppearanceProvider } from '../lib/look.tsx';
 import { t, words } from '../lib/text.ts';
+import { Toys } from '../ui/toys.tsx';
 import { Banned, Join, Offline, PrivacyChanged, Welcome } from '../ui/entry.tsx';
-import { Icon, Loading, Logo, space, Txt, useColors, useRadius, useWide, type IconName } from '../ui/kit.tsx';
+import { Badge, Icon, Loading, Logo, space, Txt, useColors, useRadius, useWide, type IconName } from '../ui/kit.tsx';
 
 export default function Root() {
   return (
@@ -40,9 +41,17 @@ function Shell() {
   const path = usePathname();
   const { quietRefresh } = useSession();
   useEffect(() => { quietRefresh(); }, [path, quietRefresh]);
+  // So the bell notices things while someone stays on one page. Nothing is asked while the app is in the background.
+  useEffect(() => {
+    const timer = setInterval(() => { if (AppState.currentState === 'active') quietRefresh(); }, 60_000);
+    return () => clearInterval(timer);
+  }, [quietRefresh]);
   const { features } = pack.settings;
   const items: { href: Href; label: string; icon: IconName; count?: number }[] = [
-    { href: '/', label: words.feed, icon: 'home' }, { href: '/search', label: t('nav_search'), icon: 'search' },
+    // On a phone the bell is at the top of Home, for lack of room here.
+    { href: '/', label: words.feed, icon: 'home', count: wide ? 0 : me.waiting.notifications },
+    ...(wide ? [{ href: '/notifications' as const, label: t('nav_notifications'), icon: 'notifications' as const, count: me.waiting.notifications }] : []),
+    { href: '/search', label: t('nav_search'), icon: 'search' },
     ...(features.groups ? [{ href: '/groups' as const, label: words.groups, icon: 'groups' as const }] : []),
     ...(features.circles ? [{ href: '/circles' as const, label: words.circles, icon: 'local-fire-department' as const, count: me.waiting.groupInvites }] : []),
     // A phone's menu has no room for one more, so there staff find it on their You page.
@@ -62,7 +71,7 @@ function Shell() {
             <Pressable role="link" aria-label={count ? `${label} (${count})` : label} {...({ 'aria-current': on ? 'page' : undefined } as object)} style={wide
               ? { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, paddingHorizontal: space.m, borderRadius: radius, backgroundColor: on ? c.navActive : 'transparent' }
               : { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 58, gap: 2, backgroundColor: on ? c.navActive : 'transparent' }}>
-              <View><Icon name={icon} tone={tone} />{count ? <Badge n={count} /> : null}</View>
+              <View><Icon name={icon} tone={tone} />{count ? <Badge n={count} tone="nav" on="onNav" /> : null}</View>
               <Txt kind={wide ? 'strong' : 'small'} tone={tone} numberOfLines={1} maxScale={wide ? 9 : 1} style={wide ? {} : { fontSize: 12, lineHeight: 16 }}>{label}</Txt>
             </Pressable>
           </Link>
@@ -76,15 +85,11 @@ function Shell() {
       <View role="main" style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: c.background } }}>
           {/* One copy of each tab, however often it's tapped. */}
-          {['index', 'search', 'groups', 'circles', 'you', 'settings'].map((name) => <Stack.Screen key={name} name={name} dangerouslySingular />)}
+          {['index', 'notifications', 'search', 'groups', 'circles', 'you', 'settings'].map((name) => <Stack.Screen key={name} name={name} dangerouslySingular />)}
         </Stack>
+        <Toys />
       </View>
       {wide ? null : nav}
     </View>
   );
 }
-const Badge = ({ n }: { n: number }) => (
-  <View style={{ position: 'absolute', top: -6, left: 14, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: useColors().onNav }}>
-    <Txt kind="strong" tone="nav" maxScale={1} style={{ fontSize: 12, lineHeight: 16 }}>{n > 9 ? '9+' : String(n)}</Txt>
-  </View>
-);

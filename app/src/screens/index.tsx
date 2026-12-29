@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import type { Post } from '../lib/api.ts';
 import { onHome, useList } from '../lib/data.ts';
+import { useMe } from '../lib/session.tsx';
 import { t, words } from '../lib/text.ts';
-import { Button, Empty, IconButton, Loading, Problem, Row, Rule, Screen, Segments, space, Txt } from '../ui/kit.tsx';
+import { Button, Empty, IconButton, Loading, Problem, Row, Rule, Screen, Segments, space, Txt, useWide } from '../ui/kit.tsx';
 import { Composer, PostView } from '../ui/post.tsx';
 
 type Feed = 'following' | 'firehose';
@@ -13,11 +14,17 @@ export default function Home() {
   // Always opens on the people you follow. Coming back from a post keeps your place; the menu starts over.
   const [view, setView] = useState<Feed>('following');
   const [round, setRound] = useState(0); // a new number loads the list afresh
+  const wide = useWide();
+  const me = useMe();
+  const router = useRouter();
   const again = () => setRound((n) => n + 1);
   useEffect(() => onHome(() => setView('following')), []);
   return (
     <Screen>
-      <Row style={{ justifyContent: 'space-between' }}><Txt kind="title">{words.feed}</Txt><IconButton icon="refresh" label={t('refresh')} onPress={again} /></Row>
+      <Row style={{ justifyContent: 'space-between' }}><Txt kind="title">{words.feed}</Txt><Row gap={0}>
+        {wide ? null : <IconButton icon="notifications-none" label={t('nav_notifications')} count={me.waiting.notifications} onPress={() => router.navigate('/notifications')} />}
+        <IconButton icon="refresh" label={t('refresh')} onPress={again} />
+      </Row></Row>
       <Composer onPosted={again} />
       <Segments label={t('feed_views')} value={view} onChange={setView} options={[['following', words.following], ['firehose', t('firehose')]]} />
       <Posts key={view} view={view} round={round} onFirehose={() => setView('firehose')} />

@@ -73,6 +73,19 @@ A small AI model reads new posts and comments that every member can see, and ask
 
 To stop it, set `AI_CHECK=off` and run `ship.sh`. Bedrock stays set to keep nothing.
 
+## Bots (optional)
+
+The site can run small programs that post on their own. The Norse pack has one, HavamalBot, which posts one stanza a day. It stays quiet until its account exists and it's switched on:
+
+1. As an admin, open Settings, then **Create a bot**. Its handle must be the one in `bots` in `pack.ts`, which is `HavamalBot`.
+2. Add its picture with the button under its name.
+3. Open Moderation, then **Features**, and turn on HavamalBot. It's off to begin with.
+4. Run `bash deploy/admin.sh run-bots` to post the first stanza now, or wait: it runs every day at about 16:00 UTC, and never posts twice in one UTC day.
+
+You're responsible for the bots you create. If you stop being an admin, they stop too, until another admin takes them over. There are no keys to look after: each run gets its own, which is deleted when it finishes.
+
+To stop a bot, turn it off under **Features**. What it already posted stays. Deleting it under Settings removes its posts too.
+
 ## Everyday use
 
 | To do this | Run |

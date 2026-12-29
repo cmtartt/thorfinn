@@ -5,7 +5,7 @@ import { api, type Profile } from '../../lib/api.ts';
 import { useAction, useLoad } from '../../lib/data.ts';
 import { monthYear, t, words } from '../../lib/text.ts';
 import { Button, Confirm, Empty, Icon, IconButton, Loading, Problem, Row, Screen, Sheet, space, Txt } from '../../ui/kit.tsx';
-import { Avatar, Banner, ReportSheet } from '../../ui/people.tsx';
+import { Avatar, Banner, BotMark, ReportSheet } from '../../ui/people.tsx';
 import { useMe } from '../../lib/session.tsx';
 import { PostsBy } from '../../ui/lists.tsx';
 
@@ -26,7 +26,7 @@ function Someone({ id }: { id: string }) {
       <Row gap={space.l} style={{ alignItems: 'flex-start' }}>
         <Avatar person={p} size={64} />
         <View style={{ flex: 1 }}>
-          <Txt kind="title">{p.displayName}</Txt>
+          <Row style={{ flexWrap: 'wrap' }}><Txt kind="title">{p.displayName}</Txt>{p.bot ? <BotMark /> : null}</Row>
           <Txt tone="mutedText">{`@${p.handle}${p.relationship?.followsYou ? ` \u00b7 ${t('follows_you')}` : ''}`}</Txt>
           <Txt kind="small" tone="mutedText">{t('joined', { date: monthYear(p.joinedAt) })}</Txt>
         </View>
@@ -57,7 +57,7 @@ function Relationship({ p, reload }: { p: Profile; reload: () => Promise<void> }
         ) : null}
         <Button kind={r.following || r.friendship === 'request_received' ? 'plain' : 'primary'} icon={r.following ? 'check' : 'add'} label={r.following ? words.following : words.follow} pressed={r.following}
           disabled={busy} onPress={() => change(r.following ? 'DELETE' : 'PUT', 'follow')} />
-        {r.friendship === 'none' ? <Button icon="person-add-alt" label={t('add_friend')} disabled={busy} onPress={() => change('PUT', 'friend')} /> : null}
+        {r.friendship === 'none' && !p.bot ? <Button icon="person-add-alt" label={t('add_friend')} disabled={busy} onPress={() => change('PUT', 'friend')} /> : null}
         {r.friendship === 'request_sent' ? <Button label={t('cancel_request')} disabled={busy} onPress={() => change('DELETE', 'friend')} /> : null}
         {r.friendship === 'friends' ? <Button icon="people" label={words.friends} onPress={() => setOpen('unfriend')} /> : null}
         <IconButton icon="more-horiz" label={t('more_actions')} onPress={() => setOpen('menu')} />

@@ -19,6 +19,9 @@ const pack: SitePack = {
     block: 'Block', mute: 'Mute', report: 'Report', feed: 'Home',
   },
   reactions: [{ id: 'like', label: 'Like', icon: 'thumb-up' }, { id: 'thanks', label: 'Thanks', emoji: '\u{1F64F}' }],
+  toys: [],
+  bots: [],
+  flags: [],
   messages: {},
   content: {
     welcome: 'Welcome to the example community.',

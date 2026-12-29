@@ -1,0 +1,9 @@
+{
+  // For "npm run check": also covers the packs' toys, which find React here. The app's builder must not see these paths.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@site-pack": ["../packs/placeholder/pack.ts"], "@site-themes": ["../packs/placeholder/themes/index.ts"], "@site-toys": ["../packs/placeholder/toys/index.ts"], "@toy-kit": ["./src/ui/toy-kit.ts"], "zod": ["../node_modules/zod"],
+      "react": ["./node_modules/@types/react"], "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"] }
+  },
+  "include": ["src", "../packs/*/toys", "*.ts"]
+}

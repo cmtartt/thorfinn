@@ -25,7 +25,7 @@ export type Tone = 'text' | 'mutedText' | 'primary' | 'onPrimary' | 'danger' | '
 
 /** All text goes through here, so the member's text size applies everywhere. `maxScale` is for spots that can't grow. */
 export function Txt({ kind = 'body', tone = 'text', style, children, maxScale = 9, ...rest }:
-  { kind?: keyof typeof sizes; tone?: Tone; maxScale?: number; style?: StyleProp<TextStyle>; children: ReactNode } & Pick<ComponentProps<typeof Text>, 'numberOfLines' | 'selectable' | 'aria-live' | 'id'>) {
+  { kind?: keyof typeof sizes; tone?: Tone; maxScale?: number; style?: StyleProp<TextStyle>; children: ReactNode } & Pick<ComponentProps<typeof Text>, 'numberOfLines' | 'role' | 'selectable' | 'aria-live' | 'id'>) {
   const c = useColors();
   const { look, scale } = useAppearance();
   const heading = kind === 'title' || kind === 'heading';
@@ -65,10 +65,17 @@ export function Button({ label, onPress, kind = 'plain', icon, disabled, busy, p
     </Pressable>
   );
 }
-export const IconButton = ({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) => (
-  <Pressable role="button" aria-label={label} onPress={onPress} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 }}>
-    <Icon name={icon} tone="mutedText" />
+export const IconButton = ({ icon, label, onPress, count = 0 }: { icon: IconName; label: string; onPress: () => void; count?: number }) => (
+  <Pressable role="button" aria-label={count ? `${label} (${count})` : label} onPress={onPress} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 }}>
+    <View><Icon name={icon} tone="mutedText" />{count ? <Badge n={count} tone="onPrimary" on="primary" /> : null}</View>
   </Pressable>
+);
+
+/** How many are waiting, on the corner of an icon. */
+export const Badge = ({ n, tone, on }: { n: number; tone: Tone; on: Tone }) => (
+  <View style={{ position: 'absolute', top: -6, left: 14, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: useColors()[on] }}>
+    <Txt kind="strong" tone={tone} maxScale={1} style={{ fontSize: 12, lineHeight: 16 }}>{n > 9 ? '9+' : String(n)}</Txt>
+  </View>
 );
 
 export function Field({ label, hint, style, ...input }: { label: string; hint?: string } & TextInputProps) {

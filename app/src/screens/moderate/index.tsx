@@ -2,16 +2,16 @@ import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import pack from '@site-pack';
-import { api, type LogEntry, type ReportSummary, type SiteInvite, type StaffPerson } from '../../lib/api.ts';
+import { api, type Flag, type LogEntry, type ReportSummary, type SiteInvite, type StaffPerson } from '../../lib/api.ts';
 import { useAction, useList, useLoad } from '../../lib/data.ts';
 import { useMe } from '../../lib/session.tsx';
 import { t, when } from '../../lib/text.ts';
 import { defaultMessages, type MessageKey } from '../../../../packs/messages.ts';
-import { Button, Dropdown, Empty, Field, Icon, Loading, Problem, Row, Rule, Screen, Segments, space, Txt } from '../../ui/kit.tsx';
+import { Button, Choice, Dropdown, Empty, Field, Icon, Loading, Problem, Row, Rule, Screen, Segments, space, Txt } from '../../ui/kit.tsx';
 import { CopyButton, Mark, reasonName, roleName, targetName } from '../../ui/moderation.tsx';
 import { Avatar } from '../../ui/people.tsx';
 
-type Tab = 'reports' | 'people' | 'invites' | 'team' | 'log';
+type Tab = 'reports' | 'people' | 'invites' | 'team' | 'flags' | 'log';
 
 export default function Moderation() {
   const me = useMe();
@@ -20,8 +20,8 @@ export default function Moderation() {
   return (
     <Screen>
       <Txt kind="title">{t('nav_moderate')}</Txt>
-      <Segments label={t('nav_moderate')} value={tab} onChange={setTab} options={[['reports', t('mod_reports')], ['people', t('mod_people')], ...(pack.settings.inviteOnly ? [['invites', t('mod_invites')] as ['invites', string]] : []), ['team', t('mod_team')], ['log', t('mod_log')]]} />
-      {tab === 'reports' ? <Reports /> : tab === 'people' ? <People /> : tab === 'invites' ? <Invites /> : tab === 'team' ? <Team /> : <Log />}
+      <Segments label={t('nav_moderate')} value={tab} onChange={setTab} options={[['reports', t('mod_reports')], ['people', t('mod_people')], ...(pack.settings.inviteOnly ? [['invites', t('mod_invites')] as ['invites', string]] : []), ['team', t('mod_team')], ...(me.role === 'admin' && pack.flags.length ? [['flags', t('mod_flags')] as ['flags', string]] : []), ['log', t('mod_log')]]} />
+      {tab === 'reports' ? <Reports /> : tab === 'people' ? <People /> : tab === 'invites' ? <Invites /> : tab === 'team' ? <Team /> : tab === 'flags' ? <Flags /> : <Log />}
     </Screen>
   );
 }
@@ -99,6 +99,23 @@ function People() {
 }
 
 const Team = () => <View style={{ gap: space.l }}><Txt tone="mutedText">{t('team_note')}</Txt><PeopleRows path="/mod/users?show=staff" /></View>;
+
+/** Feature flags, for admins. The pack says what each one is; the server says which are on. */
+function Flags() {
+  const { items, error, reload } = useList<Flag>('/admin/flags');
+  const act = useAction();
+  const flip = (f: Flag) => { if (!act.busy) void act.run(async () => { await api('PUT', `/admin/flags/${f.id}`, { on: !f.on }); await reload(); }); };
+  return (
+    <View style={{ gap: space.l }}>
+      <Txt tone="mutedText">{t('flags_about')}</Txt>
+      <Problem error={act.error ?? error} retry={error ? reload : undefined} />
+      {items === null ? (error ? null : <Loading />) : items.map((f) => {
+        const is = pack.flags.find((p) => p.id === f.id);
+        return is ? <View key={f.id}><Choice kind="checkbox" label={is.label} on={f.on} onPress={() => flip(f)} /><Txt kind="small" tone="mutedText">{is.about}</Txt></View> : null;
+      })}
+    </View>
+  );
+}
 
 function Invites() {
   const { items, next, busy, error, more, reload } = useList<SiteInvite>('/invites');

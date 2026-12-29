@@ -1,7 +1,7 @@
 import type { Queryable } from './db.ts';
 
 export interface LogEntry {
-  actor: string; action: string; targetType: 'user' | 'group' | 'post' | 'comment' | 'report'; target: string;
+  actor: string; action: string; targetType: 'user' | 'group' | 'post' | 'comment' | 'report' | 'flag'; target: string;
   reason?: string; group?: string | null;
 }
 /** Records a staff action. Call it in the same transaction as the action itself. */

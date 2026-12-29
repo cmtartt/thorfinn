@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { tx } from '../db.ts';
+import { reacted } from '../notify.ts';
 import { idParam, notFound, parse, rateLimit, viewerOf, type Deps } from '../http.ts';
 
 /**
@@ -26,10 +28,13 @@ export function reactions({ db, pack }: Deps): Router {
       const id = await idParam(db, req, type);
       const { reaction } = parse(input, req.body);
       await rateLimit(db, `react:${me}`, 600, 3600);
-      const { rowCount } = await db.query(
-        `insert into ${type}_reactions (${type}_id, user_id, reaction) select $2, $1, $3 where can_view_${type}($1, $2)
-         on conflict (${type}_id, user_id) do update set reaction = excluded.reaction`, [me, id, reaction]);
-      if (!rowCount) throw notFound();
+      await tx(db, async (q) => {
+        const { rows } = await q.query<{ added: boolean }>(
+          `insert into ${type}_reactions (${type}_id, user_id, reaction) select $2, $1, $3 where can_view_${type}($1, $2)
+           on conflict (${type}_id, user_id) do update set reaction = excluded.reaction returning xmax = 0 as added`, [me, id, reaction]);
+        if (!rows[0]) throw notFound();
+        if (rows[0].added) await reacted(q, type, id, me);
+      });
       res.status(204).end();
     });
     // Always possible, even after losing sight of the thing itself.

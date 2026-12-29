@@ -23,6 +23,9 @@ const pack: SitePack = {
     { id: 'like', label: 'Like', icon: 'thumb-up' }, { id: 'cheers', label: 'Cheers', emoji: '\u{1F37B}' },
     { id: 'sad', label: 'Sad', emoji: '\u{1F622}' }, { id: 'angry', label: 'Angry', emoji: '\u{1F620}' },
   ],
+  toys: [{ id: 'havamal', label: 'H\u00e1vam\u00e1l citations', icon: 'format-quote' }],
+  bots: [{ handle: 'HavamalBot', script: 'havamal.ts', flag: 'havamal_bot' }],
+  flags: [{ id: 'havamal_bot', label: 'HavamalBot', about: 'Posts one stanza of the H\u00e1vam\u00e1l a day. It also needs an account: create a bot called HavamalBot under Settings.' }],
   messages: {},
   content: {
     welcome: 'Welcome. This is an early test of a home for Norse pagans online.',

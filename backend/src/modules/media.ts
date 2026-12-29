@@ -5,7 +5,9 @@ import { tx } from '../db.ts';
 import { ApiError, idParam, notFound, parse, rateLimit, requireRole, viewerOf, type Deps } from '../http.ts';
 import { remakePicture } from '../images.ts';
 import { writeLog } from '../modlog.ts';
+import { removed } from '../notify.ts';
 import { changeGroup } from './groups.ts';
+import { brokenRule } from './reports.ts';
 
 export const MAX_UPLOAD = 8 * 1024 * 1024;
 
@@ -64,6 +66,20 @@ export function media({ db, storage, pack }: Deps): Router {
       res.status(204).end();
     });
   }
+  // A bot's picture, set by the admin responsible for it.
+  const myBot = (id: string, me: string): Run => (work) => tx(db, async (q) => {
+    if (!(await q.query(`select 1 from users b join users a on a.id = b.bot_owner_id where b.id = $1 and a.id = $2 and a.role = 'admin' and b.deleted_at is null for share of a`, [id, me])).rowCount) throw notFound();
+    return work(q);
+  });
+  router.put('/admin/bots/:id/avatar', requireRole('admin'), ...receive, async (req, res) => {
+    const id = await idParam(db, req, 'user');
+    res.json({ avatarId: await upload(req, id, AVATAR, id, myBot(id, viewerOf(res).id)) });
+  });
+  router.delete('/admin/bots/:id/avatar', requireRole('admin'), async (req, res) => {
+    const id = await idParam(db, req, 'user');
+    await myBot(id, viewerOf(res).id)(async (q) => { await place(q, AVATAR, id, null); return ''; });
+    res.status(204).end();
+  });
   if (pack.settings.features.groups || pack.settings.features.circles) {
     router.put('/groups/:id/banner', ...receive, async (req, res) => {
       const me = viewerOf(res).id;
@@ -91,13 +107,13 @@ export function media({ db, storage, pack }: Deps): Router {
   });
 
   // Moderators can take down a picture they can see anyway, or one that was reported. Only admins act on other staff.
-  const reason = z.strictObject({ reason: z.string().trim().min(1).max(1000) });
+  const reason = z.strictObject({ reason: z.string().trim().min(1).max(1000), rule: brokenRule(pack) });
   const removals = [
-    { path: '/mod/users/:id/avatar/remove', kind: 'user', where: AVATAR, action: 'avatar_remove' },
-    { path: '/mod/users/:id/banner/remove', kind: 'user', where: BANNER, action: 'banner_remove' },
-    { path: '/mod/groups/:id/banner/remove', kind: 'group', where: GROUP_BANNER, action: 'group_banner_remove' },
+    { path: '/mod/users/:id/avatar/remove', what: 'avatar', kind: 'user', where: AVATAR, action: 'avatar_remove' },
+    { path: '/mod/users/:id/banner/remove', what: 'banner', kind: 'user', where: BANNER, action: 'banner_remove' },
+    { path: '/mod/groups/:id/banner/remove', what: 'group_banner', kind: 'group', where: GROUP_BANNER, action: 'group_banner_remove' },
   ] as const;
-  for (const { path, kind, where, action } of removals) {
+  for (const { path, what, kind, where, action } of removals) {
     router.post(path, requireRole('moderator'), async (req, res) => {
       const input = parse(reason, req.body);
       const { id: me, role } = viewerOf(res);
@@ -111,6 +127,7 @@ export function media({ db, storage, pack }: Deps): Router {
         if (rows[0].role !== 'member' && role !== 'admin') throw new ApiError(403, 'admins_only');
         await place(q, where, id, null);
         await writeLog(q, { actor: me, action, targetType: kind, target: id, reason: input.reason, group: kind === 'group' ? id : null });
+        await removed(q, { type: what, id, by: me, rule: input.rule });
       });
       res.status(204).end();
     });

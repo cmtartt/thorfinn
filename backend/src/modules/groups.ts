@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { lockGroup, tx, type Db, type Queryable } from '../db.ts';
 import { ApiError, idParam, notFound, page, PAGE_FETCH, parse, rateLimit, readCursor, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
+import { groupBanned, groupUnbanned } from '../notify.ts';
 import { person, personColumns, pictureId } from '../people.ts';
 import { POST_COLUMNS, POST_HIDDEN, POST_JOINS, shapePost } from './posts.ts';
 
@@ -222,6 +223,7 @@ export function groups({ db, pack }: Deps): Router {
          where u.id = $2 and u.deleted_at is null and passes_people_rules($1, u.id, false, $3)`, [me, them, id]);
       if (!rows[0]) throw notFound();
       if (rows[0].role === 'owner' || (rows[0].role === 'moderator' && myRole !== 'owner')) throw new ApiError(403, 'group_owner_only');
+      await groupBanned(q, them, id, reason); // first, while they can still see it
       await q.query('update bans set lifted_at = expires_at where user_id = $1 and group_id = $2 and lifted_at is null and expires_at <= now()', [them, id]);
       const { rowCount } = await q.query(
         `insert into bans (user_id, group_id, reason, issued_by) values ($1, $2, $3, $4)
@@ -239,6 +241,7 @@ export function groups({ db, pack }: Deps): Router {
       const { rowCount } = await q.query(
         'update bans set lifted_at = now(), lifted_by = $3 where user_id = $1 and group_id = $2 and lifted_at is null', [them, id, me]);
       if (!rowCount) throw new ApiError(409, 'not_banned');
+      await groupUnbanned(q, them, id);
       await writeLog(q, { actor: me, action: 'group_unban', targetType: 'user', target: them, group: id });
     });
     res.status(204).end();

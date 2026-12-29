@@ -17,5 +17,8 @@
   "include": [
     "packs",
     "backend"
+  ],
+  "exclude": [
+    "packs/*/toys"
   ]
 }
