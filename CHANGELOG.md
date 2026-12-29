@@ -4,6 +4,10 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-22 (2026-12-29)
+- Moderation: members' names in reports, on their moderator page and in the log link to their profile. A name stays plain text when there is no profile to open, because the person deleted their account, is banned, or one of you has blocked the other
+- To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-21 (2026-12-29)
 - Live updates: the bell, and the other numbers in the menu, change as things happen. An open notifications page adds what's new by itself, and reading it on one device clears the number on the others
 - The app keeps one connection open for this and reconnects by itself. When it can't connect, it checks about once a minute, as before

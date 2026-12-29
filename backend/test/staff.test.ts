@@ -71,3 +71,30 @@ test('group staff can tell which posts they may remove', async () => {
   assert.equal((await t.call(owner, 'GET', `/posts/${p}`)).body.group.yourRole, 'owner');
   assert.equal((await t.call(m, 'GET', `/posts/${p}`)).body.group.yourRole, 'member');
 });
+
+test('staff pages say whose profile would open, matching what the profile page does', async () => {
+  const [mod, other, fine, banned, gone, blocker] = [await t.join('mod', 'moderator'), await t.join('mod', 'moderator'), await t.join(), await t.join(), await t.join(), await t.join()];
+  for (const p of [fine, banned, gone, blocker]) await report(p === fine ? banned : fine, 'user', p.id);
+  for (const p of [fine, banned, gone, blocker]) await t.call(other, 'PUT', `/mod/users/${p.id}/ban`, { reason: 'x' });
+  for (const p of [fine, gone, blocker]) await t.call(other, 'DELETE', `/mod/users/${p.id}/ban`);
+  await t.call(gone, 'DELETE', '/me');
+  await t.call(blocker, 'PUT', `/users/${mod.id}/block`);
+
+  const queue = (await t.call(mod, 'GET', '/mod/reports')).body.items;
+  const log = (await t.call(mod, 'GET', '/mod/log')).body.items;
+  for (const [p, opens] of [[fine, true], [banned, false], [gone, false], [blocker, false]] as const) {
+    assert.equal((await t.call(mod, 'GET', `/users/${p.id}`)).status === 200, opens);
+    const listed = queue.find((r: any) => r.about?.id === p.id);
+    assert.equal(listed.about.hasProfile, opens);
+    const opened = (await t.call(mod, 'GET', `/mod/reports/${listed.id}`)).body;
+    assert.deepEqual([opened.about.hasProfile, opened.reporter.hasProfile], [opens, p !== fine], 'the reporter too');
+    const entries = log.filter((l: any) => l.targetId === p.id);
+    assert.ok(entries.length && entries.every((l: any) => l.targetHasProfile === opens && l.actorHasProfile));
+    if (p === gone) continue; // no moderator page either
+    const page = (await t.call(mod, 'GET', `/mod/users/${p.id}`)).body;
+    assert.deepEqual([page.hasProfile, page.bans[0].byId, page.bans[0].byHasProfile], [opens, other.id, true]);
+  }
+  await t.call(other, 'DELETE', '/me');
+  assert.equal((await t.call(mod, 'GET', `/mod/users/${fine.id}`)).body.bans[0].byHasProfile, false);
+  assert.ok((await t.call(mod, 'GET', '/mod/log')).body.items.filter((l: any) => l.actorId === other.id).every((l: any) => !l.actorHasProfile));
+});

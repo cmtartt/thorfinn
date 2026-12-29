@@ -47,18 +47,21 @@ export function BotMark() {
   const c = useColors();
   return <View style={{ paddingHorizontal: space.xs + 2, borderWidth: 1, borderColor: c.inputBorder, borderRadius: 6 }}><Txt kind="small" tone="mutedText" style={{ fontSize: 12, lineHeight: 16, fontWeight: '700' }}>{t('bot_mark')}</Txt></View>;
 }
-export function PersonRow({ person, note, children }: { person: Person; note?: string; children?: ReactNode }) {
+/** Links to the person's profile. Staff pages pass `linked`: true makes the name look like a link, false makes it plain text. */
+export function PersonRow({ person, note, linked, children }: { person: Person; note?: string; linked?: boolean; children?: ReactNode }) {
+  const layout = { flexDirection: 'row', alignItems: 'center', gap: space.m, flexGrow: 1, flexShrink: 1, flexBasis: 200 } as const;
+  const who = (
+    <>
+      <Avatar person={person} />
+      <View style={{ flex: 1 }}>
+        <Row style={{ flexWrap: 'wrap' }}><Txt kind="strong" {...(linked ? { tone: 'link', style: { textDecorationLine: 'underline' } } : {})}>{person.displayName || person.id.slice(0, 8)}</Txt>{person.bot ? <BotMark /> : null}</Row>
+        <Txt kind="small" tone="mutedText">{note ?? `@${person.handle}`}</Txt>
+      </View>
+    </>
+  );
   return (
     <Row gap={space.m} style={{ paddingVertical: space.m, flexWrap: 'wrap' }}>
-      <Link href={{ pathname: '/u/[id]', params: { id: person.id } }} asChild>
-        <Pressable role="link" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>
-          <Avatar person={person} />
-          <View style={{ flex: 1 }}>
-            <Row style={{ flexWrap: 'wrap' }}><Txt kind="strong">{person.displayName}</Txt>{person.bot ? <BotMark /> : null}</Row>
-            <Txt kind="small" tone="mutedText">{note ?? `@${person.handle}`}</Txt>
-          </View>
-        </Pressable>
-      </Link>
+      {linked !== false ? <Link href={{ pathname: '/u/[id]', params: { id: person.id } }} asChild><Pressable role="link" style={layout}>{who}</Pressable></Link> : <View style={layout}>{who}</View>}
       {children ? <Row>{children}</Row> : null}
     </Row>
   );

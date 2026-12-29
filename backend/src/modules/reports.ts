@@ -5,7 +5,7 @@ import { tx } from '../db.ts';
 import { ApiError, idParam, internalId, notFound, page, PAGE_FETCH, parse, publicId, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
 import { removed, reported as tellStaff, reportsClosed } from '../notify.ts';
-import { person, personColumns, pictureId } from '../people.ts';
+import { personColumns, pictureId, profileColumn, staffPerson } from '../people.ts';
 import { closeGroup } from './groups.ts';
 
 // For each kind of target: who it is about, a copy of what it said, and whether the reporter ($1)
@@ -72,7 +72,7 @@ export function reports({ db, pack, checking }: Deps): Router {
     const [order, compare] = status === 'open' ? ['asc', '>'] : ['desc', '<'];
     const cursor = readCursor(req, status === 'open' ? 'oldest' : 'newest');
     const { rows } = await db.query(
-      `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')},
+      `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')}, ${profileColumn('$1', 'a', 'about_')},
               (select count(*)::int from reports s where s.target_type = r.target_type and s.target_id = r.target_id and s.status = r.status) as times, r.created_at::text as cursor_at, r.public_id as cursor_id
        from reports r left join users a on a.id = r.about_user_id
        where r.status = $2 and ${notMine}
@@ -84,7 +84,7 @@ export function reports({ db, pack, checking }: Deps): Router {
   });
   const summary = (r: Record<string, unknown>) => ({
     id: r.public_id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target, createdAt: r.created_at,
-    about: r.about_id ? person(r, 'about_') : null,
+    about: r.about_id ? staffPerson(r, 'about_') : null,
   });
 
   // Opening one shows the content, so it leaves a record.
@@ -93,7 +93,7 @@ export function reports({ db, pack, checking }: Deps): Router {
     const id = await idParam(db, req, 'report');
     const report = await tx(db, async (q) => {
       const { rows } = await q.query(
-        `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')}, ${personColumns('p', 'by_')}
+        `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')}, ${profileColumn('$1', 'a', 'about_')}, ${personColumns('p', 'by_')}, ${profileColumn('$1', 'p', 'by_')}
          from reports r left join users a on a.id = r.about_user_id left join users p on p.id = r.reporter_id
          where r.id = $2 and ${notMine}`, [me, id]);
       const row = rows[0];
@@ -103,7 +103,7 @@ export function reports({ db, pack, checking }: Deps): Router {
         `select 1 from moderation_log where actor_id = $1 and action = 'report_view' and target_id = $2 and created_at > now() - interval '1 hour'`, [me, id]);
       if (!seen.rowCount) await writeLog(q, { actor: me, action: 'report_view', targetType: 'report', target: id });
       const others = await q.query(
-        `select r.public_id as id, r.reason, r.note, r.created_at, ${personColumns('p', 'by_')} from reports r left join users p on p.id = r.reporter_id
+        `select r.public_id as id, r.reason, r.note, r.created_at, ${personColumns('p', 'by_')}, ${profileColumn('$5', 'p', 'by_')} from reports r left join users p on p.id = r.reporter_id
          where r.target_type = $1 and r.target_id = $2 and r.status = $3 and r.id <> $4 and r.about_user_id is distinct from $5 order by r.created_at limit 50`, [row.target_type, row.target_id, row.status, id, me]);
       const live = await q.query<{ live: boolean; banner?: boolean }>(
         row.target_type === 'user' ? 'select deleted_at is null as live, banner_id is not null as banner from users where id = $1'
@@ -117,9 +117,9 @@ export function reports({ db, pack, checking }: Deps): Router {
       ...summary(report), note: report.note, content: report.snapshot, handledAt: report.handled_at,
       stillThere: report.live, hasBanner: report.banner,
       aboutStanding: report.standing && { role: report.standing.role, banned: report.standing.banned, deleted: report.standing.deleted },
-      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: o.by_id ? person(o, 'by_') : null })),
+      others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: o.by_id ? staffPerson(o, 'by_') : null })),
       // Nobody: the automatic check raised it.
-      reporter: report.by_id ? person(report, 'by_') : null,
+      reporter: report.by_id ? staffPerson(report, 'by_') : null,
     });
   });
 

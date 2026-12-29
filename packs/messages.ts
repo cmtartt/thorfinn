@@ -90,7 +90,7 @@ export const defaultMessages = {
   close_report: 'Finish this report', close_actioned: 'Action taken', close_dismissed: 'No action needed', close_note: 'This closes every open report about the same thing.', handled: 'Handled {date}',
   site_ban: 'Ban from the site', site_ban_title: 'Ban {name} from the site?', site_ban_body: 'They\u2019re locked out right away and everything they\u2019ve shared is hidden. Lifting the ban brings it back.',
   site_ban_reason: 'Reason they\u2019ll see', site_ban_note: 'Private note for moderators (optional)', site_unban: 'Lift site ban', site_unban_title: 'Let {name} back in?', site_unban_body: 'They can sign in again and what they shared comes back.',
-  banned_mark: 'Banned', deleted_mark: 'Account deleted', ban_history: 'Site bans', ban_by: '{date}, by @{by}', ban_lifted: 'Lifted {date}', no_bans: 'Never banned.', report_counts: '{open} open reports, {actioned} acted on',
+  banned_mark: 'Banned', deleted_mark: 'Account deleted', ban_history: 'Site bans', ban_by: '{date}, by {by}', ban_lifted: 'Lifted {date}', no_bans: 'Never banned.', report_counts: '{open} open reports, {actioned} acted on',
   mod_search: 'Find anyone, including banned people', filter_everyone: 'Everyone', filter_banned: 'Banned',
   invite_new: 'Create an invite', invite_once: 'Send this to one person. It works once, for {days} days, and won\u2019t be shown again.', copy_code: 'Copy code', code_copied: 'Copied',
   invite_open: 'Not used yet', invite_used: 'Used by @{name}', invite_expired: 'Expired', invite_revoked: 'Cancelled', invite_from: '{date}, by @{by}', invite_from_setup: '{date}, from the command line', invite_cancel: 'Cancel invite',

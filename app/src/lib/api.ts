@@ -25,17 +25,19 @@ export interface Profile extends Person {
 }
 export type Role = Me['role'];
 export type Target = 'user' | 'group' | 'post' | 'comment';
+/** Someone named on a staff page. Banned and deleted people have no profile to open. */
+export interface Named extends Person { hasProfile: boolean }
 export interface StaffPerson extends Person { role: Role; banned: boolean }
-export interface StaffProfile extends StaffPerson {
+export interface StaffProfile extends StaffPerson, Named {
   bio: string; bannerId: string | null; joinedAt: string; reports: { open: number; actioned: number } | null;
-  bans: { reason: string; internalNote: string; at: string; by: string; liftedAt: string | null }[];
+  bans: { reason: string; internalNote: string; at: string; by: string | null; byId: string; byHasProfile: boolean; liftedAt: string | null }[];
 }
-export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string | null; createdAt: string; about: Person | null; times: number }
+export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string | null; createdAt: string; about: Named | null; times: number }
 export interface Report extends ReportSummary {
-  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Person | null; stillThere: boolean; hasBanner: boolean;
-  aboutStanding: { role: Role; banned: boolean; deleted: boolean } | null; others: { id: string; reason: string; note: string; createdAt: string; reporter: Person | null }[];
+  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Named | null; stillThere: boolean; hasBanner: boolean;
+  aboutStanding: { role: Role; banned: boolean; deleted: boolean } | null; others: { id: string; reason: string; note: string; createdAt: string; reporter: Named | null }[];
 }
-export interface LogEntry { id: string; actorHandle: string; action: string; targetType: string; targetId: string | null; targetHandle: string | null; reason: string; at: string }
+export interface LogEntry { id: string; actorId: string; actorHandle: string | null; actorHasProfile: boolean; action: string; targetType: string; targetId: string | null; targetHandle: string | null; targetHasProfile: boolean; reason: string; at: string }
 export interface SiteInvite { id: string; status: 'open' | 'used' | 'expired' | 'revoked'; createdAt: string; expiresAt: string; createdBy: string | null; usedBy: string | null }
 export interface Token { id: string; name: string; access: 'read' | 'write'; createdAt: string; expiresAt: string; lastUsedAt: string | null; expired: boolean; bot: { id: string; handle: string } | null }
 export interface Flag { id: string; on: boolean }

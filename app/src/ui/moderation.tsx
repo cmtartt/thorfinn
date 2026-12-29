@@ -1,5 +1,6 @@
 // Pieces the moderation screens share.
-import { useEffect, useState } from 'react';
+import { Link } from 'expo-router';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Image, Platform, View } from 'react-native';
 import pack from '@site-pack';
 import type { MessageKey } from '../../../packs/messages.ts';
@@ -7,11 +8,22 @@ import { api, loadPicture, type Role, type StaffPerson, type Target } from '../l
 import { useAction } from '../lib/data.ts';
 import { useMe } from '../lib/session.tsx';
 import { t, words } from '../lib/text.ts';
-import { Button, Choice, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt } from './kit.tsx';
+import { Button, Choice, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt, useColors } from './kit.tsx';
 
 export const targetName = (type: Target) => t(`target_${type}`);
 export const reasonName = (id: string) => pack.content.reportReasons.find((r) => r.id === id)?.label ?? id;
 export const roleName = (role: Role) => ({ member: words.member, moderator: words.siteModerator, admin: words.siteAdmin })[role];
+
+/** A name inside a sentence or heading, linked to the person's profile when the viewer can open it. */
+export function ProfileLink({ id, linked, children }: { id: string; linked: boolean; children: string }) {
+  const c = useColors();
+  return linked ? <Link href={{ pathname: '/u/[id]', params: { id } }} style={{ color: c.link, textDecorationLine: 'underline' }}>{children}</Link> : children;
+}
+export const atHandle = (handle: string | null) => handle ? `@${handle}` : t('log_someone');
+/** Like `t`, for a sentence with something other than text in place of {slot}. */
+export function sentence(key: MessageKey, slot: string, piece: ReactNode, values: Record<string, string> = {}): ReactNode {
+  return t(key, { ...values, [slot]: '\u0000' }).split('\u0000').map((part, i) => <Fragment key={i}>{i ? piece : null}{part}</Fragment>);
+}
 
 /** Removing anything as site staff needs a rule, which the person is told, and a reason, which only goes in the log. */
 export function RemoveSheet({ path, rule: suggested, onClose, onDone }: { path: string; rule?: string; onClose: () => void; onDone: () => void }) {
