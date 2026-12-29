@@ -9,8 +9,9 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 - Notifications: a bell for reactions, comments on your posts or in conversations you joined, what moderators do, and new reports for moderators. Reactions show only a total. Members can turn off reactions and comments, but not moderation
 - When moderators remove something they now pick which rule it broke, and the person is told that rule. The written reason still only goes in the log
 - A floating button for small extras, set with `toys` in the pack. The Norse site has a Hávamál citation finder, with the Bellows and Bray translations
-- Bot accounts, under Settings for admins: always marked "Bot", never staff, and run through API tokens. `bots` in the pack lists programs the server runs daily. HavamalBot posts one stanza a day once you create its account; see "Bots" in `deploy/GUIDE.md`
-- To update: on your computer, migrate and restart both terminals; on AWS, `ship.sh` does it for you. A pack of your own needs the new `toys` and `bots` lines, which can be empty
+- Bot accounts, under Settings for admins: always marked "Bot", never staff, and run through API tokens. `bots` in the pack lists programs the server runs daily. HavamalBot posts one stanza a day once you create its account and turn it on; see "Bots" in `deploy/GUIDE.md`
+- Feature flags: admins can switch parts of the site on and off under Moderation, Features. They're listed under `flags` in the pack and all start off. The first one is HavamalBot
+- To update: on your computer, migrate and restart both terminals; on AWS, `ship.sh` does it for you. A pack of your own needs the new `toys`, `bots` and `flags` lines, which can be empty
 
 ## rc-19 (2026-12-29)
 - Links and the API now use short IDs of 11 letters and digits. They are random, so nobody can guess or count through them. **Old links to posts, profiles, groups and kindreds stop working**

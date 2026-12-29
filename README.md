@@ -18,7 +18,7 @@ npm run check     # type check
 npm test          # all tests, once with each site pack
 ```
 
-To try the bots locally, sign in as an admin, create the bot under Settings, then run `BOT_SITE_URL=http://127.0.0.1:3000 npm run admin -- run-bots`.
+To try the bots locally, sign in as an admin, create the bot under Settings, turn it on under Moderation > Features, then run `BOT_SITE_URL=http://127.0.0.1:3000 npm run admin -- run-bots`.
 
 To try the API with a pretend sign-in, where any token acts as that person:
 
@@ -85,6 +85,7 @@ Your test data stays. To start over with fresh test members instead, run `docker
 | `backend/migrations/002_visibility.sql` | **The visibility rule.** Every query for member content must use it |
 | `packs/norse/toys/` | What the floating button opens. `toys` in `pack.ts` decides which are on |
 | `packs/norse/bots/` | Programs the site runs daily through its own API. `bots` in `pack.ts` decides which |
+| `flags` in `pack.ts` | Feature flags: what admins can switch on and off under Moderation. All start off. `flagIsOn` in `backend/src/modules/flags.ts` checks one |
 | `packs/links.ts` | What counts as a web address in a post or comment |
 | `packs/messages.ts` | Every sentence the app shows; a pack can replace any of them |
 | `packs/api.ts` | What an API token may do, and its limits. The app's `/api` page is made from it |

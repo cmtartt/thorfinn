@@ -38,6 +38,7 @@ export interface Report extends ReportSummary {
 export interface LogEntry { id: string; actorHandle: string; action: string; targetType: string; targetId: string | null; targetHandle: string | null; reason: string; at: string }
 export interface SiteInvite { id: string; status: 'open' | 'used' | 'expired' | 'revoked'; createdAt: string; expiresAt: string; createdBy: string | null; usedBy: string | null }
 export interface Token { id: string; name: string; access: 'read' | 'write'; createdAt: string; expiresAt: string; lastUsedAt: string | null; expired: boolean; bot: { id: string; handle: string } | null }
+export interface Flag { id: string; on: boolean }
 export interface Bot extends Person { bio: string; createdAt: string; mine: boolean; responsible: Person | null }
 export interface Notification {
   id: string; kind: 'reaction' | 'comment' | 'thread' | 'removed' | 'group_ban' | 'group_unban' | 'report_closed' | 'new_reports'; at: string; read: boolean;

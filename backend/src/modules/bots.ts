@@ -68,6 +68,6 @@ export function bots({ db, pack }: Deps): Router {
 }
 
 /** Held until the change is done, so a demotion at the same moment can't miss it. */
-async function stillAdmin(q: Parameters<typeof writeLog>[0], id: string): Promise<void> {
+export async function stillAdmin(q: Parameters<typeof writeLog>[0], id: string): Promise<void> {
   if (!(await q.query(`select 1 from users where id = $1 and role = 'admin' and deleted_at is null for share`, [id])).rowCount) throw notFound();
 }

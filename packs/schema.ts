@@ -101,8 +101,12 @@ export const sitePackSchema = z.strictObject({
   toys: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,20}$/), label: word, icon: z.string().regex(/^[a-z0-9-]+$/) })).max(8)
     .refine((list) => new Set(list.map((x) => x.id)).size === list.length, 'each id can be used once'),
   // Programs in the pack's bots/ folder that the server runs once a day, each as the bot account with that handle.
-  // Nothing runs until an admin creates that account under Settings.
-  bots: z.array(z.strictObject({ handle: z.string().regex(/^[A-Za-z0-9_]{3,30}$/), script: z.string().regex(/^[\w-]+\.ts$/) })).max(10),
+  // Nothing runs until an admin creates that account under Settings. With a flag, that must be on too.
+  bots: z.array(z.strictObject({ handle: z.string().regex(/^[A-Za-z0-9_]{3,30}$/), script: z.string().regex(/^[\w-]+\.ts$/), flag: z.string().optional() })).max(10),
+  // Feature flags: things an admin can switch on and off under Moderation. Every flag starts off. Keep the id when
+  // renaming one: it's what is stored.
+  flags: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,40}$/), label: word, about: z.string().min(1).max(300) })).max(50)
+    .refine((list) => new Set(list.map((f) => f.id)).size === list.length, 'each id can be used once'),
   // Optional replacements for the app's standard sentences; see messages.ts.
   messages: z.partialRecord(z.enum(Object.keys(defaultMessages) as [MessageKey, ...MessageKey[]]), z.string().min(1).max(500)),
   content: z.strictObject({
@@ -127,7 +131,7 @@ export const sitePackSchema = z.strictObject({
       comment: z.int().min(1).max(2000),
     }),
   }),
-});
+}).refine((p) => p.bots.every((b) => !b.flag || p.flags.some((f) => f.id === b.flag)), 'a bot names a flag that is not in flags');
 
 export type SitePack = z.infer<typeof sitePackSchema>;
 

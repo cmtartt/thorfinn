@@ -76,10 +76,12 @@ export const defaultMessages = {
   bots_none: 'There are no bots.', bot_new: 'Create a bot', bot_yours: 'You\u2019re responsible for it', bot_theirs: '@{name} is responsible for it', bot_nobody: 'Nobody is responsible for it, so it can\u2019t do anything', bot_take: 'Take responsibility',
   bot_delete: 'Delete bot', bot_delete_title: 'Delete {name}?', bot_delete_body: 'The bot and everything it posted disappear right away and are erased within 30 days. This can\u2019t be undone.', bot_bio: 'About it',
   token_for: 'Who it acts as', token_for_you: 'You', error_is_a_bot: 'Bots can\u2019t be moderators or admins.', log_bot_create: 'created the bot {who}', log_bot_delete: 'deleted a bot', log_bot_take_over: 'took responsibility for the bot {who}',
+  // Feature flags
+  flags_about: 'Switch parts of the site on and off. Everything starts off, and every change is in the log.', log_flag_on: 'turned on a feature', log_flag_off: 'turned off a feature',
   // Toys
   toys: 'Extras', copy: 'Copy', copied: 'Copied',
   // Moderation
-  nav_moderate: 'Moderation', mod_reports: 'Reports', mod_people: 'People', mod_invites: 'Invites', mod_team: 'Team', mod_log: 'Log',
+  nav_moderate: 'Moderation', mod_reports: 'Reports', mod_people: 'People', mod_invites: 'Invites', mod_team: 'Team', mod_log: 'Log', mod_flags: 'Features',
   status_open: 'Open', status_actioned: 'Action taken', status_dismissed: 'No action', show: 'Show', reports_empty: 'Nothing waiting. Enjoy the quiet.', reports_none: 'Nothing here.',
   target_user: 'Profile', target_group: 'Group', target_post: '{post}', target_comment: '{comment}', reported_times: 'Reported {n} times', report_about: 'About {name}',
   report_heading: 'Reported {what}', report_as_it_was: 'This is a copy from when it was reported.', report_gone: 'No longer on the site.', reported_by: 'Reported by', report_logged: 'Opening a report is recorded in the log.',

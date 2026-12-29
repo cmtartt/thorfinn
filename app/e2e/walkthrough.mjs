@@ -375,6 +375,8 @@ await step('admin: make a moderator, whose phone then shows the tools, within li
   const tamsin = await enter('tamsin');
   await tamsin.getByRole('link', { name: /^You/ }).click();
   await tamsin.getByRole('button', { name: /^Moderation/ }).click();
+  await tab(tamsin, 'Team').waitFor();
+  assert.equal(await tab(tamsin, 'Features').count(), 0, 'only admins switch features');
   await tamsin.getByRole('tab', { name: 'Team' }).click();
   await tamsin.getByRole('link', { name: /Rowan Test/ }).click();
   await text(tamsin, 'Never banned.').waitFor();
@@ -606,6 +608,18 @@ await step('bots: an admin creates one with a picture and a token, and its posts
   await post.getByRole('link', { name: 'Havamal Bot' }).click();
   await p.getByRole('heading', { name: 'Havamal Bot' }).waitFor();
   assert.equal(await button(p, 'Add friend').count(), 0);
+});
+await step('features: an admin turns HavamalBot on and off, and it is logged', async () => {
+  const p = await enter('rowan', { width: 1200, height: 900 });
+  await p.getByRole('link', { name: /^Moderation/ }).filter({ visible: true }).click();
+  await tab(p, 'Features').click();
+  const box = p.getByRole('checkbox', { name: 'HavamalBot' });
+  await box.waitFor();
+  assert.equal(await box.getAttribute('aria-checked'), 'false');
+  await shot(p, 'features');
+  for (const on of ['true', 'false']) { await box.click(); await p.locator(`[role=checkbox][aria-checked=${on}]`).waitFor(); }
+  await tab(p, 'Log').click();
+  await text(p, /turned off a feature/).first().waitFor();
 });
 for (const size of ['standard', 'largest']) await step(`no sideways scrolling on a small phone, on any screen, with ${size} text`, async () => {
   const p = await enter('wren', { width: 320, height: 640 });

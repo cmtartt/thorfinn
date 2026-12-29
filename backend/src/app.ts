@@ -6,6 +6,7 @@ import { bots } from './modules/bots.ts';
 import { circles } from './modules/circles.ts';
 import { comments } from './modules/comments.ts';
 import { feed } from './modules/feed.ts';
+import { flags } from './modules/flags.ts';
 import { groups } from './modules/groups.ts';
 import { invites } from './modules/invites.ts';
 import { moderation } from './modules/moderation.ts';
@@ -45,7 +46,7 @@ export function createApp(deps: Deps): Express {
   v1.use(signup(deps));
   // Everything below this line needs a member in good standing.
   v1.use(apiToken(deps), signedIn(deps), member(deps));
-  v1.use(accounts(deps), relationships(deps), posts(deps), reactions(deps), feed(deps), media(deps), reports(deps), moderation(deps), notifications(deps), tokens(deps), bots(deps));
+  v1.use(accounts(deps), relationships(deps), posts(deps), reactions(deps), feed(deps), media(deps), reports(deps), moderation(deps), notifications(deps), tokens(deps), bots(deps), flags(deps));
   if (deps.pack.settings.inviteOnly) v1.use(invites(deps));
   // Optional features. When a site's pack turns one off, its addresses simply don't exist.
   const { features } = deps.pack.settings;

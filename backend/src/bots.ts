@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { SitePack } from '../../packs/index.ts';
 import { TOKEN_PREFIX } from '../../packs/api.ts';
 import type { Db } from './db.ts';
+import { flagIsOn } from './modules/flags.ts';
 
 /**
  * Runs each of the pack's bots once. A bot is a separate program that only gets the site's address and a token for its
@@ -12,7 +13,8 @@ import type { Db } from './db.ts';
  */
 export async function runBots(db: Db, pack: SitePack, folder: URL, site: string): Promise<{ ran: number; failed: number }> {
   const out = { ran: 0, failed: 0 };
-  for (const { handle, script } of pack.bots) {
+  for (const { handle, script, flag } of pack.bots) {
+    if (flag && !(await flagIsOn(db, flag))) { console.log(`@${handle} was skipped: it is switched off under Moderation, Features`); continue; }
     const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
     const { rows } = await db.query<{ id: string }>(
       `insert into api_tokens (user_id, name, token_hash, can_write, expires_at)
