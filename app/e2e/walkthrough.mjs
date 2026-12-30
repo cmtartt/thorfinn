@@ -8,8 +8,8 @@ const problems = [];
 const API = 'http://localhost:3000/v1';
 const call = (who, method, path, body) => fetch(API + path, { method, headers: { authorization: `Bearer ${who}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => r.status === 204 ? null : r.json());
 
-async function enter(who, size = { width: 390, height: 844 }) {
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
+async function enter(who, size = { width: 390, height: 844 }, hasTouch = false) {
+  const context = await browser.newContext({ viewport: size, hasTouch, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
@@ -129,6 +129,62 @@ await step('requests: accept one, and it leaves the list', async () => {
   await wren.getByRole('link', { name: 'You (2)' }).waitFor();
   await wren.getByRole('tab', { name: 'Friends' }).click();
   await wren.getByRole('link', { name: /Nova Test/ }).waitFor();
+});
+await step('reactions: pointing at them names who reacted, and so does holding one on a phone', async () => {
+  const post = (await call('wren', 'GET', '/feed?view=firehose')).items.find((x) => /helped you most/.test(x.body));
+  const react = (who, reaction) => call(who, 'PUT', `/posts/${post.id}/reaction`, { reaction });
+  await react('otto', 'cheers'); await react('imogen', 'like'); await react('marlow', 'like');
+  const size = { width: 1200, height: 850 };
+  const desk = await enter('felix', size);
+  await tab(desk, 'Firehose').click();
+  const reactions = desk.getByRole('article').filter({ hasText: /helped you most/, visible: true }).getByRole('group', { name: 'Reactions' });
+  const box = desk.getByRole('tooltip');
+  await reactions.getByRole('button', { name: 'Like: 2' }).hover();
+  await box.getByText('Marlow Test, Imogen Test').waitFor();
+  await box.getByText('Otto Test').waitFor();
+  const [a, b] = [await box.boundingBox(), await reactions.boundingBox()];
+  assert.ok(a.y >= 0 && a.x >= 0 && a.x + a.width <= size.width && (a.y + a.height <= b.y + 1 || a.y >= b.y + b.height - 1), 'on the screen, and not over the buttons');
+  if (process.env.SHOTS) await desk.screenshot({ path: `${process.env.SHOTS}/who-reacted.png` });
+  await box.hover(); // the box can be reached without it closing
+  await desk.waitForTimeout(400);
+  assert.equal(await box.count(), 1);
+  await reactions.getByRole('button', { name: 'Like: 2' }).click();
+  await box.getByText('Felix Test, Marlow Test, Imogen Test').waitFor();
+  await desk.keyboard.press('Escape');
+  await box.waitFor({ state: 'detached' });
+  await desk.mouse.move(0, 0);
+  await reactions.getByRole('button', { name: 'Like: 3' }).hover();
+  await box.waitFor();
+  await desk.mouse.move(0, 0);
+  await box.waitFor({ state: 'detached' });
+  await reactions.getByRole('button', { name: 'Like: 3' }).click(); // takes it back
+  await reactions.getByRole('button', { name: 'Like: 2' }).waitFor();
+  await desk.mouse.move(0, 0);
+  await box.waitFor({ state: 'detached' });
+  await desk.keyboard.press('Tab');
+  await box.waitFor();
+  await desk.close();
+
+  const phone = await enter('felix', { width: 390, height: 844 }, true);
+  await tab(phone, 'Firehose').tap();
+  const like = phone.getByRole('article').filter({ hasText: /helped you most/, visible: true }).getByRole('button', { name: 'Like: 2' });
+  await like.scrollIntoViewIfNeeded();
+  const at = await like.boundingBox();
+  const touch = await phone.context().newCDPSession(phone);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x + 15, y: at.y + 20 }] });
+  await phone.waitForTimeout(700);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const sheet = phone.getByRole('dialog', { name: 'Reactions' });
+  await sheet.getByText('Marlow Test, Imogen Test').waitFor();
+  await phone.waitForTimeout(400);
+  if (process.env.SHOTS) await phone.screenshot({ path: `${process.env.SHOTS}/who-reacted-phone.png` });
+  await phone.keyboard.press('Escape');
+  await like.waitFor(); // still 2: holding didn't also react
+  await like.tap();
+  await phone.getByRole('button', { name: 'Like: 3' }).filter({ visible: true }).waitFor();
+  assert.equal(await phone.getByRole('tooltip').count(), 0, 'and a tap opens nothing');
+  await phone.close();
+  for (const who of ['otto', 'imogen', 'marlow', 'felix']) await call(who, 'DELETE', `/posts/${post.id}/reaction`);
 });
 await step('replies: write one, then delete it', async () => {
   await link(wren, 'Home').click();
