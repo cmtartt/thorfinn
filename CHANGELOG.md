@@ -4,6 +4,12 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-23 (2026-12-30)
+- Folders for art and media in the Norse pack, sorted into logo, banners, themes, toys, video, audio and misc. `art/` is public. `art-private/` is for licensed art: git ignores it, and `ship.sh` still sends it to the server. See `packs/norse/art/README.md`
+- Visitors can only load the files that `pack.ts` names. A missing one leaves the site's plain look
+- The MIT license covers the code, not the art and media
+- To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you. If your own pack names any art, write the file with its folders, such as `art/logo/name.svg`
+
 ## rc-22 (2026-12-29)
 - Moderation: members' names in reports, on their moderator page and in the log link to their profile. A name stays plain text when there is no profile to open, because the person deleted their account, is banned, or one of you has blocked the other
 - To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you

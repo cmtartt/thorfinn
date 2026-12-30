@@ -63,7 +63,8 @@ export const lookSchema = z.strictObject({
 
 /** A graphic made by a person, with its credit. Test art is allowed while building, never at launch. */
 const art = z.strictObject({
-  file: z.string().regex(/^[\w-]+\.(svg|png|webp|jpg|ico)$/), // in the pack's art/ folder
+  // In the pack's art/ folder, or art-private/ for licensed art that must stay out of a public repo.
+  file: z.string().regex(/^art(-private)?\/(logo|banners|themes|toys|video|audio|misc)\/[\w-]+\.(svg|png|webp|jpe?g|ico)$/, 'use a path such as art/banners/name.webp'),
   alt: z.string().min(1).max(200),
   madeBy: z.string().min(1), source: z.string().min(1), license: z.string().min(1),
   humanMade: z.literal(true),

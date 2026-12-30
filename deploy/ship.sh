@@ -19,7 +19,8 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/release"
 (cd app && npm ci --silent && EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_API_URL='' EXPO_PUBLIC_TEST_SIGN_IN='' EXPO_PUBLIC_COGNITO_REGION="$AWS_REGION" \
   EXPO_PUBLIC_COGNITO_CLIENT_ID="$(output UserPoolClientId)" npx expo export --platform web --clear --output-dir "$WORK/release/web" >"$WORK/build.log" 2>&1) || { tail -30 "$WORK/build.log" >&2; fail "The app didn't build."; }
-[ ! -d "packs/$SITE_PACK/art" ] || cp -R "packs/$SITE_PACK/art" "$WORK/release/web/art"
+# Only the art the pack names gets a web address. The rest goes up inside packs/, art-private/ included, where no visitor can reach it.
+node backend/scripts/copy-art.ts "$WORK/release/web"
 cp -R package.json package-lock.json packs deploy/server "$WORK/release/"
 mkdir "$WORK/release/backend"
 cp -R backend/src backend/scripts backend/migrations "$WORK/release/backend/"
