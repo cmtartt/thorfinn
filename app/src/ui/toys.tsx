@@ -6,7 +6,7 @@ import pack from '@site-pack';
 import toys from '@site-toys';
 import { startPost } from '../lib/data.ts';
 import { t } from '../lib/text.ts';
-import { Button, Icon, Sheet, space, useColors, type IconName } from './kit.tsx';
+import { Button, Icon, Row, Sheet, space, useColors, type IconName } from './kit.tsx';
 
 const listed = pack.toys.filter((toy) => toys[toy.id]);
 
@@ -32,7 +32,7 @@ export function Toys() {
         </Sheet>
       ) : null}
       {Toy ? (
-        <Sheet title={toy.label} onClose={close}>
+        <Sheet title={toy.label} onClose={close} wide={toy.wide}>
           <Toy post={(text) => { close(); router.navigate('/'); startPost(text); }} />
           <Button kind="quiet" label={t('close')} onPress={close} />
         </Sheet>
@@ -47,4 +47,41 @@ export function CopyText({ text }: { text: string }) {
   useEffect(() => setDone(false), [text]);
   const copy = () => { (Platform.OS === 'web' ? navigator.clipboard.writeText(text).then(() => setDone(true)) : Share.share({ message: text })).catch(() => {}); };
   return <Button icon={done ? 'check' : 'content-copy'} label={t(done ? 'copied' : 'copy')} onPress={copy} />;
+}
+
+const LONGEST = 2048; // the longer side of a PNG, in pixels
+
+/** Downloads a drawing as SVG or PNG: one filled path, black on a see-through background. Made in the browser, so nothing is sent anywhere. */
+export function SaveDrawing({ name, drawing }: { name: string; drawing: { d: string; box: { x: number; y: number; w: number; h: number } } | null }) {
+  // The phone apps don't exist yet. They will need a save dialog here; until then there is no button that does nothing.
+  if (Platform.OS !== 'web') return null;
+  const save = (blob: Blob | null, ending: string) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    Object.assign(document.createElement('a'), { href: url, download: `${name}.${ending}` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+  const svg = () => {
+    if (!drawing) return;
+    const { d, box } = drawing;
+    const [x, y, w, h] = [box.x, box.y, box.w, box.h].map((n) => Math.round(n * 100) / 100);
+    save(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}"><path d="${d}"/></svg>\n`], { type: 'image/svg+xml' }), 'svg');
+  };
+  const png = () => {
+    if (!drawing) return;
+    const { d, box } = drawing;
+    const k = LONGEST / Math.max(box.w, box.h);
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(box.w * k), height: Math.round(box.h * k) });
+    const pen = canvas.getContext('2d')!;
+    pen.scale(k, k);
+    pen.translate(-box.x, -box.y);
+    pen.fill(new Path2D(d));
+    canvas.toBlob((blob) => save(blob, 'png'), 'image/png');
+  };
+  return (
+    <Row style={{ flexWrap: 'wrap' }}>
+      <Button icon="download" label={t('save_svg')} onPress={svg} disabled={!drawing} />
+      <Button icon="download" label={t('save_png')} onPress={png} disabled={!drawing} />
+    </Row>
+  );
 }

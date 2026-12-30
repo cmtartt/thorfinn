@@ -3,6 +3,7 @@
 | Asset | Made by | Source | License |
 | --- | --- | --- | --- |
 | Material Icons (interface icons) | Google | https://github.com/google/material-design-icons | Apache 2.0 |
+| Runic letters, Elder Futhark (the runes in the bindrune maker) | [Claes Wallin](https://commons.wikimedia.org/wiki/User:ClaesWallin) (http://www.clacke.se/) | https://upload.wikimedia.org/wikipedia/commons/8/80/Runic_letters_elder_futhark.svg | Public domain, as listed on Wikimedia Commons |
 
 | Text | By | Source | License |
 | --- | --- | --- | --- |

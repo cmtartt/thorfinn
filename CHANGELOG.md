@@ -4,6 +4,14 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-24 (2026-12-30)
+- A bindrune maker behind the floating button on the Norse site. Drag runes together and they snap: end to end, end to stroke, or stroke along stroke. Slants that nearly match turn to line up, and strokes that overlap become one
+- "Single strokes" pulls one stroke off a rune to use by itself. "Put back together" restores the rune
+- Turn with the round handle, which stops lightly every 15 degrees and beside a matching slant. There are also buttons for turning, mirroring, deleting, undo and starting over
+- Downloads as SVG or PNG: black on a see-through background. The file is made in the browser and nothing is sent to the server. Closing the toy keeps the drawing until the page is reloaded
+- Toys can be `wide` in the pack, for more room on big screens
+- To update: on your computer, reinstall and restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-23 (2026-12-30)
 - Folders for art and media in the Norse pack, sorted into logo, banners, themes, toys, video, audio and misc. `art/` is public. `art-private/` is for licensed art: git ignores it, and `ship.sh` still sends it to the server. See `packs/norse/art/README.md`
 - Visitors can only load the files that `pack.ts` names. A missing one leaves the site's plain look

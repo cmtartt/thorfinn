@@ -575,6 +575,7 @@ await step('toy: find a stanza, change translation, copy it, and put it in a pos
   await p.locator('#compose').fill('Half a thought');
   await shot(p, 'toy-button');
   await link(p, 'Search').click();
+  await button(p, 'Extras').click();
   await button(p, 'H\u00e1vam\u00e1l citations').click();
   await p.getByLabel(/^Stanza number/).fill('cattle die');
   await p.getByRole('button', { name: /^77\. Cattle die/ }).click();
@@ -595,6 +596,71 @@ await step('toy: find a stanza, change translation, copy it, and put it in a pos
   assert.equal(await p.locator('#compose').inputValue(), `Half a thought\n\n${cited}`);
   await button(p, 'Publish').click();
   await text(p, /Half a thought/).first().waitFor();
+});
+await step('bindrunes: snap two runes together, pull a stroke off and put it back, turn, undo and download', async () => {
+  for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 850 }]) {
+    const p = await enter('wren', size);
+    const at = size.width > 800 ? 'desktop' : 'phone';
+    await button(p, 'Extras').click();
+    await button(p, 'Bindrune maker').click();
+    assert.ok(await button(p, 'Download SVG').isDisabled(), 'nothing to download yet');
+    await button(p, 'Add Ansuz').click();
+    await button(p, 'Add Tiwaz').click();
+    const canvas = p.getByRole('group', { name: /^Your bindrune/ });
+    const drag = async (from, to, drop = true) => {
+      await canvas.scrollIntoViewIfNeeded();
+      const box = await canvas.boundingBox();
+      const spot = ([x, y]) => [box.x + x * box.width / 200, box.y + y * box.width / 200];
+      await p.mouse.move(...spot(from)); await p.mouse.down(); await p.mouse.move(...spot(to), { steps: 8 });
+      if (drop) await p.mouse.up();
+    };
+    const download = async (kind) => {
+      const [file] = await Promise.all([p.waitForEvent('download'), button(p, `Download ${kind}`).click()]);
+      return Buffer.concat(await (await file.createReadStream()).toArray());
+    };
+    const drawing = async () => { const s = String(await download('SVG')); const [, , w, h] = s.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number); return { w, h, d: s.match(/ d="([^"]+)"/)[1] }; };
+    // Ansuz has its stave at 93 and Tiwaz at 150. Let go a little off, and they share one.
+    await drag([150, 115], [96, 117], false);
+    await shot(p, `bindrune-snap-${at}`);
+    await p.mouse.up();
+    const bound = await drawing();
+    assert.ok(Math.abs(bound.h - 68) < 0.1, `the staves line up: ${bound.h}`);
+    assert.ok(bound.w < 50, `and lie on each other: ${bound.w}`);
+    await shot(p, `bindrune-${at}`);
+    // Tiwaz's right arm, from (95, 72) to (111, 84).
+    await button(p, 'Single strokes').click();
+    await drag([108, 81.5], [160, 140]);
+    await canvas.and(p.getByRole('group', { name: /3 pieces\. Part of Tiwaz is selected/ })).waitFor();
+    assert.ok((await drawing()).h > 72);
+    await shot(p, `bindrune-stroke-${at}`);
+    await button(p, 'Put Tiwaz back together').click();
+    await canvas.and(p.getByRole('group', { name: /2 pieces/ })).waitFor();
+    await button(p, 'Undo').click();
+    await button(p, 'Undo').click();
+    assert.deepEqual(await drawing(), bound, 'undo goes all the way back');
+    // The knob: a quarter turn, landing exactly on the stop.
+    await button(p, 'Start over').click();
+    await button(p, 'Whole runes').click();
+    await button(p, 'Add Isa').click();
+    const knob = 70 - 30 * 200 / (await canvas.boundingBox()).width;
+    await drag([100, knob], [100 + (100 - knob), 99]);
+    const flat = await drawing();
+    assert.ok(Math.abs(flat.w - 68) < 0.1 && Math.abs(flat.h - 12) < 0.1, `lies flat: ${flat.w} by ${flat.h}`);
+    await button(p, 'Turn right').click(); await button(p, 'Mirror').click(); await button(p, 'Turn right').click();
+    const again = await drawing();
+    assert.deepEqual([again.w, again.h], [flat.w, flat.h], 'mirroring reverses a turn');
+    const png = await download('PNG');
+    assert.equal(png.readUInt32BE(16), 2048);
+    // From the keyboard, and still there after closing.
+    await canvas.focus();
+    await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Escape');
+    await button(p, 'Extras').click(); await button(p, 'Bindrune maker').click();
+    await p.getByRole('group', { name: /1 piece\./ }).waitFor();
+    await p.getByRole('group', { name: /^Your bindrune/ }).focus();
+    await p.keyboard.press('Enter'); await p.keyboard.press('Delete');
+    await text(p, /Tap a rune to add it/).waitFor();
+    await p.context().close();
+  }
 });
 await step('bots: an admin creates one with a picture and a token, and its posts are marked', async () => {
   const p = await enter('rowan', { width: 1200, height: 900 });
