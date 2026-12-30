@@ -79,7 +79,7 @@ export const defaultMessages = {
   // Feature flags
   flags_about: 'Switch parts of the site on and off. Everything starts off, and every change is in the log.', log_flag_on: 'turned on a feature', log_flag_off: 'turned off a feature',
   // Toys
-  toys: 'Extras', copy: 'Copy', copied: 'Copied',
+  toys: 'Extras', copy: 'Copy', copied: 'Copied', save_svg: 'Download SVG', save_png: 'Download PNG',
   // Moderation
   nav_moderate: 'Moderation', mod_reports: 'Reports', mod_people: 'People', mod_invites: 'Invites', mod_team: 'Team', mod_log: 'Log', mod_flags: 'Features',
   status_open: 'Open', status_actioned: 'Action taken', status_dismissed: 'No action', show: 'Show', reports_empty: 'Nothing waiting. Enjoy the quiet.', reports_none: 'Nothing here.',
