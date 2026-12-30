@@ -9,7 +9,7 @@ const API = 'http://localhost:3000/v1';
 const call = (who, method, path, body) => fetch(API + path, { method, headers: { authorization: `Bearer ${who}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => r.status === 204 ? null : r.json());
 
 async function enter(who, size = { width: 390, height: 844 }) {
-  const context = await browser.newContext({ viewport: size });
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
@@ -448,6 +448,63 @@ await step('tokens: an admin makes one, sees it once, uses it, and deletes it', 
   await link(wren, 'Settings').click();
   await wren.getByRole('heading', { name: 'Settings' }).waitFor();
   assert.equal(await text(wren, 'API tokens').count(), 0, 'members see nothing about tokens');
+});
+if (process.env.CHECK) await step('picture check: a moderator sees what it saw, puts one back, and an admin preserves one', async () => {
+  // With TEST_CHECK=1 the check goes by color: yellow is medium, red high, and magenta a suspicion.
+  const { default: sharp } = await import('sharp');
+  const put = async (who, what, background) => {
+    const body = await sharp({ create: { width: 90, height: 90, channels: 3, background } }).png().toBuffer();
+    return Object.values(await (await fetch(`${API}/me/${what}`, { method: 'PUT', headers: { authorization: `Bearer ${who}`, 'content-type': 'image/png' }, body })).json())[0];
+  };
+  const reported = async (id) => {
+    for (let i = 0; i < 40; i++) {
+      const found = (await call('rowan', 'GET', '/mod/reports')).items.find((r) => r.targetId === id);
+      if (found) return found;
+      await rowan.waitForTimeout(500);
+    }
+    throw new Error('never reported');
+  };
+  const shot = (name) => process.env.SHOTS && rowan.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  await call('pike', 'POST', '/signup', { handle: 'pike_test', displayName: 'Pike Test', confirmsMinimumAge: true, confirmsPrivacy: process.env.PRIVACY }); // nobody the later steps need
+  const [yellow, red] = [await put('pike', 'avatar', '#ffff00'), await put('pike', 'banner', '#ff0000')];
+  const pike = (await call('pike', 'GET', '/me')).id;
+  await rowan.goto(`http://localhost:8081/moderate/report/${(await reported(yellow)).id}`);
+  await text(rowan, /: Medium$/).waitFor();
+  await button(rowan, 'This is wrong').click();
+  await button(rowan, 'Marked as wrong').waitFor();
+  await shot('picture-medium');
+  await rowan.goto(`http://localhost:8081/moderate/report/${(await reported(red)).id}`);
+  await text(rowan, /: High$/).waitFor();
+  await text(rowan, 'Members can\u2019t see it.').waitFor();
+  assert.ok(await button(rowan, 'Action taken').isDisabled(), 'the picture has to be decided first');
+  await shot('picture-high');
+  const opens = (who, id) => fetch(`${API}/media/${id}`, { headers: { authorization: `Bearer ${who}` } }).then((r) => r.ok);
+  assert.equal(await opens('pike', red), false);
+  await button(rowan, 'No action, put it back').click();
+  await rowan.getByRole('tab', { name: 'Reports' }).waitFor();
+  assert.equal(await opens('pike', red), true);
+  await rowan.goto(`http://localhost:8081/moderate/person/${pike}`);
+  await text(rowan, 'Automatic check of this picture').nth(1).waitFor();
+  await shot('picture-person');
+
+  const magenta = await put('pike', 'avatar', '#ff00ff');
+  await reported(magenta);
+  await rowan.goto('http://localhost:8081/moderate');
+  await rowan.getByRole('link', { name: /Possible child sexual abuse/ }).click();
+  await text(rowan, 'Test flag, not a real judgment.').waitFor();
+  assert.equal(await rowan.evaluate(() => [...document.querySelectorAll('img')].filter((i) => i.offsetWidth >= 100).length), 0, 'no picture');
+  await shot('sealed');
+  await button(rowan, 'It\u2019s a mistake').click();
+  await button(rowan, 'Cancel').click();
+  await button(rowan, 'Report and preserve').click();
+  await text(rowan, /locks the account that uploaded it/).waitFor();
+  await rowan.waitForTimeout(400);
+  await shot('preserve');
+  await button(rowan, 'Report and preserve').last().click();
+  await text(rowan, /^Preserved\. Now file/).waitFor();
+  await rowan.goto(`http://localhost:8081/moderate/person/${pike}`);
+  await text(rowan, /^Kept as evidence since/).waitFor();
+  assert.equal((await call('pike', 'GET', '/me')).error, 'banned');
 });
 await step('members see no trace of moderation', async () => {
   await wren.goto('http://localhost:8081/moderate');

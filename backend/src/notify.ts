@@ -59,12 +59,12 @@ export async function groupUnbanned(q: Queryable, user: string, group: string): 
        and (can_view_group(u.id, $2) or exists (select 1 from notifications n where n.user_id = u.id and n.kind = 'group_ban' and n.group_id = $2))`, [user, group]);
 }
 
-/** A new report, from a member or the automatic check. Never told to staff it is about. */
-export async function reported(q: Queryable, about: string | null, by: string | null): Promise<void> {
+/** A new report, from a member or the automatic check. Never told to staff it is about, nor to moderators when only admins may see it. */
+export async function reported(q: Queryable, about: string | null, by: string | null, adminsOnly = false): Promise<void> {
   await q.query(
     `insert into notifications (user_id, kind, target_type, target_id)
      select u.id, 'new_reports', 'queue', u.id from users u
-     where u.role <> 'member' and is_active(u.id) and u.id is distinct from $1::uuid and u.id is distinct from $2::uuid order by u.id ${GATHER}`, [about, by]);
+     where u.role <> 'member' and (u.role = 'admin' or not $3) and is_active(u.id) and u.id is distinct from $1::uuid and u.id is distinct from $2::uuid order by u.id ${GATHER}`, [about, by, adminsOnly]);
 }
 export async function reportsClosed(q: Queryable, ids: string[], by: string): Promise<void> {
   await q.query(
@@ -94,7 +94,7 @@ export const SHOWN = `notifications n
       and ${quiet('$1', 'x.author_id')} and can_view_comment($1, x.id)) talk on n.kind in ('comment', 'thread')
   left join lateral (
     select count(distinct (x.target_type, x.target_id))::int as total from reports x
-    where x.status = 'open' and x.created_at >= n.since and x.about_user_id is distinct from $1 and x.reporter_id is distinct from $1) queue on n.kind = 'new_reports'
+    where x.status = 'open' and x.created_at >= n.since and x.about_user_id is distinct from $1 and x.reporter_id is distinct from $1 and (not x.admins_only or $2 = 'admin')) queue on n.kind = 'new_reports'
   where n.user_id = $1 and case n.kind
     when 'reaction' then me.notify_reactions and likes.total > 0 and case n.target_type when 'post' then can_view_post($1, n.target_id) else can_view_comment($1, n.target_id) end
     when 'comment' then me.notify_comments and talk.total > 0 and can_view_post($1, n.target_id)

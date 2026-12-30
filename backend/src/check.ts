@@ -9,7 +9,11 @@ export interface Checker {
   /** A flag, or null for nothing to see. Throws CannotAnswer when the trouble may be this text, and anything else for an outage. */
   judge(text: string): Promise<Flag | null>;
 }
-export class CannotAnswer extends Error {}
+export class CannotAnswer extends Error {
+  /** The service wouldn't take it at all, rather than failing to make sense of it. */
+  readonly refused: boolean;
+  constructor(message: string, refused = false) { super(message); this.refused = refused; }
+}
 
 export interface Outcome { checked: number; flagged: number; stopped: null | { kind: 'private' | 'limit' | 'outage'; why: string } }
 

@@ -5,6 +5,7 @@ import { loadCheck } from '../../packs/check.ts';
 import { awsCall } from './aws.ts';
 import { bedrock, REGIONS } from './bedrock.ts';
 import { runChecks, startChecks } from './check.ts';
+import { bothChecks, runPictureChecks } from './picture-check.ts';
 import { cognito } from './cognito.ts';
 import { connect, type Db } from './db.ts';
 import type { Deps } from './http.ts';
@@ -51,17 +52,18 @@ export function productionChecker(pack: Deps['pack']) {
 }
 
 /** Starts the automatic check, if this site has it on. Returns a way to stop it. */
-export function startProductionChecks({ db, pack, checking }: Deps): () => Promise<void> {
+export function startProductionChecks({ db, pack, checking, storage }: Deps): () => Promise<void> {
   if (!checking) return async () => {};
   const checker = productionChecker(pack);
-  const options = { dailyLimit: loadCheck().dailyLimit, fallbackReason: pack.content.reportReasons.at(-1)!.id };
+  const rules = loadCheck();
+  const options = { dailyLimit: rules.dailyLimit, fallbackReason: pack.content.reportReasons.at(-1)!.id };
   const region = env('AWS_REGION');
-  return startChecks((stopping) => runChecks(db, checker, { ...options, stopping }), async (why) => {
+  return startChecks((stopping) => bothChecks(runChecks(db, checker, { ...options, stopping }), runPictureChecks(db, storage, checker, rules.pictures, { ...options, stopping })), async (why) => {
     const { status, text } = await awsCall({
       service: 'sns', region, host: `sns.${region}.amazonaws.com`, method: 'POST', path: '/', type: 'application/x-www-form-urlencoded',
       body: new URLSearchParams({
-        Action: 'Publish', Version: '2010-03-31', TopicArn: env('ALERTS_TOPIC'), Subject: 'The automatic post check has stopped',
-        Message: `New posts still appear as usual, but nothing is being checked. They wait in line, and it tries again every minute.\n\nWhy: ${why}\n\nTo see more, run: deploy/admin.sh logs`,
+        Action: 'Publish', Version: '2010-03-31', TopicArn: env('ALERTS_TOPIC'), Subject: 'The automatic check has stopped',
+        Message: `New posts and pictures still appear as usual, but some or all of them aren't being checked. They wait in line, and it tries again every minute.\n\nWhy: ${why}\n\nTo see more, run: deploy/admin.sh logs`,
       }).toString(),
     });
     if (status !== 200) throw new Error(`alert not sent: ${status} ${text.slice(0, 200)}`);

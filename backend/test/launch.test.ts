@@ -31,5 +31,7 @@ test('with the automatic check on, the note must mention it and a person must ha
   pack.content = { ...pack.content, appealContact: 'appeals@real.site', privacyNote: 'What we keep.' };
   assert.equal((await launchProblems(pack, url, { reviewed: false })).length, 2);
   pack.content.privacyNote = 'An automated check reads public posts.';
+  assert.equal((await launchProblems(pack, url, { reviewed: true })).length, 1, 'pictures too');
+  pack.content.privacyNote = 'An automated check reads public posts and looks at public pictures.';
   assert.deepEqual(await launchProblems(pack, url, { reviewed: true }), []);
 });

@@ -5,8 +5,8 @@ import { api, type Report } from '../../../lib/api.ts';
 import { useAction, useBack, useLoad } from '../../../lib/data.ts';
 import { useMe, useSession } from '../../../lib/session.tsx';
 import { t, when } from '../../../lib/text.ts';
-import { Button, Empty, Loading, Problem, Row, Rule, Screen, space, Txt, useColors, useRadius } from '../../../ui/kit.tsx';
-import { BanButton, Mark, reasonName, RemoveSheet, ReportedPicture, targetName } from '../../../ui/moderation.tsx';
+import { Button, Confirm, Empty, Loading, Problem, Row, Rule, Screen, space, Txt, useColors, useRadius } from '../../../ui/kit.tsx';
+import { BanButton, Mark, PictureNote, PreserveButton, reasonName, RemoveSheet, ReportedPicture, targetName } from '../../../ui/moderation.tsx';
 import { PersonRow } from '../../../ui/people.tsx';
 
 export default function ReportScreen() {
@@ -27,13 +27,15 @@ export default function ReportScreen() {
   const standing = r.aboutStanding;
   // Only admins act on other staff.
   const allowed = !standing || standing.role === 'member' || me.role === 'admin';
+  if (r.sealed) return <Sealed r={r} act={act} back={back} close={close} reload={reload} />;
+  const flagged = typeof r.content.pictureId === 'string' ? r.content.pictureId : null;
   const banner = typeof r.content.bannerId === 'string' ? r.content.bannerId : null;
   const picture = typeof r.content.avatarId === 'string' ? r.content.avatarId : null;
   return (
     <Screen>
       <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
       <View><Txt kind="title">{reasonName(r.reason)}</Txt><Txt tone="mutedText">{`${t('report_heading', { what: what.toLowerCase() })} \u00b7 ${when(r.createdAt)}`}</Txt></View>
-      <Content r={r} picture={picture} banner={banner} />
+      <Content r={r} picture={picture} banner={banner} flagged={flagged} onPreserved={reload} />
       {r.about ? (
         <View>
           <PersonRow person={r.about} linked={r.about.hasProfile} note={standing?.deleted ? t('deleted_mark') : undefined}>
@@ -44,7 +46,8 @@ export default function ReportScreen() {
       ) : null}
       {allowed ? (
         <Row style={{ flexWrap: 'wrap' }}>
-          {r.targetType !== 'user' && r.stillThere ? <Button icon="delete-outline" label={t('remove_it', { what: what.toLowerCase() })} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/remove`)} /> : null}
+          {flagged && r.stillThere ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(`/mod/pictures/${flagged}/remove`)} /> : null}
+          {r.targetType !== 'user' && !flagged && r.stillThere ? <Button icon="delete-outline" label={t('remove_it', { what: what.toLowerCase() })} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/remove`)} /> : null}
           {r.targetType === 'user' && r.stillThere && picture && r.about?.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(`/mod/users/${r.targetId}/avatar/remove`)} /> : null}
           {r.hasBanner && banner && r.stillThere ? <Button icon="delete-outline" label={t('banner_remove')} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/banner/remove`)} /> : null}
           {r.about && standing && !standing.deleted ? <BanButton person={{ ...r.about, role: standing.role, banned: standing.banned }} onDone={done} /> : null}
@@ -62,10 +65,11 @@ export default function ReportScreen() {
       {r.status === 'open' ? (
         <View style={{ gap: space.m }}>
           <Txt kind="heading">{t('close_report')}</Txt>
+          {r.hidden ? <Txt>{t('pic_decide')}</Txt> : null}
           <Problem error={act.error} />
           <Row style={{ flexWrap: 'wrap' }}>
-            <Button kind={did ? 'primary' : 'plain'} icon="check" label={t('close_actioned')} disabled={act.busy} onPress={() => close('actioned')} />
-            <Button label={t('close_dismissed')} disabled={act.busy} onPress={() => close('dismissed')} />
+            <Button kind={did ? 'primary' : 'plain'} icon="check" label={t('close_actioned')} disabled={act.busy || r.hidden} onPress={() => close('actioned')} />
+            <Button label={t(r.hidden ? 'pic_put_back' : 'close_dismissed')} disabled={act.busy} onPress={() => close('dismissed')} />
           </Row>
           <Txt kind="small" tone="mutedText">{t('close_note')}</Txt>
         </View>
@@ -76,8 +80,33 @@ export default function ReportScreen() {
   );
 }
 
+/** Suspected child sexual abuse material. The picture itself is never shown, so all there is to go on is what the check said. */
+function Sealed({ r, act, back, close, reload }: { r: Report; act: ReturnType<typeof useAction>; back: () => void; close: (status: 'dismissed') => void; reload: () => Promise<unknown> }) {
+  const [mistake, setMistake] = useState(false);
+  return (
+    <Screen>
+      <Row><Button kind="quiet" icon="arrow-back" label={t('back')} onPress={back} /></Row>
+      <View><Txt kind="title">{t('sealed_title')}</Txt><Txt tone="mutedText">{when(r.createdAt)}</Txt></View>
+      <Txt>{t('sealed_body')}</Txt>
+      {r.note ? <View><Txt kind="strong">{t('sealed_said')}</Txt><Txt selectable>{r.note}</Txt></View> : <Txt>{t('sealed_refused')}</Txt>}
+      {r.about ? <PersonRow person={r.about} linked={r.about.hasProfile} /> : null}
+      {r.status === 'open' ? (
+        <>
+          <Txt kind="strong">{t('preserve_next')}</Txt>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <PreserveButton id={String(r.content.pictureId)} onDone={() => void reload()} />
+            <Button label={t('sealed_mistake')} onPress={() => setMistake(true)} />
+          </Row>
+        </>
+      ) : <Txt kind="strong">{r.status === 'actioned' ? t('preserve_done') : `${t('status_dismissed')} \u00b7 ${t('handled', { date: when(r.handledAt!) })}`}</Txt>}
+      <Txt kind="small" tone="mutedText">{t('report_logged')}</Txt>
+      {mistake ? <Confirm title={t('sealed_mistake_title')} body={t('sealed_mistake_body')} action={t('sealed_mistake')} busy={act.busy} error={act.error} onClose={() => { setMistake(false); act.clear(); }} onYes={() => close('dismissed')} /> : null}
+    </Screen>
+  );
+}
+
 /** What was reported, as plain text: links are shown but not clickable. */
-function Content({ r, picture, banner }: { r: Report; picture: string | null; banner: string | null }) {
+function Content({ r, picture, banner, flagged, onPreserved }: { r: Report; picture: string | null; banner: string | null; flagged: string | null; onPreserved: () => void }) {
   const c = useColors();
   const radius = useRadius();
   const settings = (r.content.settings ?? {}) as Record<string, unknown>;
@@ -85,8 +114,8 @@ function Content({ r, picture, banner }: { r: Report; picture: string | null; ba
     settings.rules, settings.welcome, settings.ownerTitle, settings.moderatorTitle].filter((x): x is string => typeof x === 'string' && x !== '');
   return (
     <View style={{ gap: space.m, padding: space.l, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius }}>
-      {banner ? <ReportedPicture id={banner} wide /> : null}
-      {picture ? <ReportedPicture id={picture} /> : null}
+      {[[banner, true], [picture, false], [flagged, r.content.purpose !== 'avatar']].map(([id, wide]) => typeof id === 'string'
+        ? <View key={id} style={{ gap: space.m }}><ReportedPicture id={id} wide={wide === true} /><PictureNote id={id} onPreserved={onPreserved} /></View> : null)}
       {lines.map((line, i) => <Txt key={i} selectable>{line}</Txt>)}
       <Txt kind="small" tone="mutedText">{t('report_as_it_was')}</Txt>
       {r.stillThere ? null : <Mark>{t('report_gone')}</Mark>}

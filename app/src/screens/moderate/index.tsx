@@ -42,7 +42,7 @@ function Reports() {
               <Link href={{ pathname: '/moderate/report/[id]', params: { id: r.id } }} asChild>
                 <Pressable role="link" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingTop: space.m, paddingBottom: r.about ? space.xs : space.m }}>
                   <View style={{ flex: 1 }}>
-                    <Txt kind="strong">{reasonName(r.reason)}</Txt>
+                    <Txt kind="strong" tone={r.sealed ? 'danger' : 'text'}>{r.sealed ? t('sealed_title') : reasonName(r.reason)}</Txt>
                     <Txt kind="small" tone="mutedText">{`${targetName(r.targetType)} \u00b7 ${when(r.createdAt)}`}</Txt>
                     {r.times > 1 ? <Txt kind="small" tone="danger" style={{ fontWeight: '700' }}>{t('reported_times', { n: r.times })}</Txt> : null}
                   </View>

@@ -4,6 +4,16 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-25 (2026-12-30)
+- Picture check, part of the automatic check and off until you turn that on: every profile picture and banner that all members can see gets a level for nudity, hate symbols, gore and harassment. Low is only noted, medium goes to the moderators' reports, and high is hidden until a moderator decides. The levels are in `packs/norse/check.ts`, a draft for you to edit and approve
+- Moderators see what the check saw under any picture they open, with a button to say it was wrong. Members see none of it
+- "Report and preserve", for admins and only for child sexual abuse material: it hides the picture from everyone, staff included, locks the account and stops anything of theirs from being erased. It works with the check off too. It doesn't send the report itself. See "Illegal pictures" in `deploy/GUIDE.md`
+- When the check suspects such material, it hides the picture at once and tells only admins, who can't open it either
+- New report reason in the Norse pack: "Nudity, sexual content or gore"
+- With the check on, the privacy note has to say that it looks at pictures too
+- To try it without AWS, start the server with `env TEST_CHECK=1 npm run dev` and upload a plain picture: green is low, yellow medium, red high, and magenta a suspicion
+- To update: on your computer, migrate and restart both terminals; on AWS, `ship.sh` does it for you. A pack of your own needs the new `pictures` block in its `check.ts`
+
 ## rc-22 (2026-12-29)
 - Moderation: members' names in reports, on their moderator page and in the log link to their profile. A name stays plain text when there is no profile to open, because the person deleted their account, is banned, or one of you has blocked the other
 - To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you

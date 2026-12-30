@@ -6,7 +6,7 @@ import { useBack, useLoad } from '../../../lib/data.ts';
 import { useMe } from '../../../lib/session.tsx';
 import { monthYear, t, when } from '../../../lib/text.ts';
 import { Button, Empty, Loading, Row, Rule, Screen, space, Txt } from '../../../ui/kit.tsx';
-import { atHandle, BanButton, Mark, ProfileLink, RemoveSheet, roleName, RolePicker, sentence } from '../../../ui/moderation.tsx';
+import { atHandle, BanButton, Mark, PictureNote, ProfileLink, RemoveSheet, roleName, RolePicker, sentence } from '../../../ui/moderation.tsx';
 import { Avatar, Banner, BotMark } from '../../../ui/people.tsx';
 
 export default function PersonScreen() {
@@ -32,12 +32,14 @@ export default function PersonScreen() {
         </View>
       </Row>
       {p.bio ? <Txt selectable>{p.bio}</Txt> : null}
+      {p.preservedAt ? <View role="status"><Mark>{t('preserved_mark', { date: when(p.preservedAt) })}</Mark><Txt>{t('preserved_note')}</Txt></View> : null}
       {p.reports ? <Txt>{t('report_counts', p.reports)}</Txt> : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <BanButton person={p} onDone={reload} />
         {allowed && p.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving('avatar')} /> : null}
         {allowed && p.bannerId ? <Button icon="delete-outline" label={t('banner_remove')} onPress={() => setRemoving('banner')} /> : null}
       </Row>
+      {[['photo_title_theirs', p.avatarId], ['banner_title', p.bannerId]].map(([title, picture]) => picture ? <View key={picture} style={{ gap: space.s }}><Txt kind="heading">{t(title as 'banner_title')}</Txt><PictureNote id={picture} onPreserved={reload} /></View> : null)}
       <RolePicker person={p} onDone={reload} />
       <Rule />
       <View style={{ gap: space.m }}>

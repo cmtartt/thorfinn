@@ -2,28 +2,34 @@ import express, { Router, type Request, type RequestHandler } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { tx } from '../db.ts';
-import { ApiError, idParam, notFound, parse, rateLimit, requireRole, viewerOf, type Deps } from '../http.ts';
+import { ApiError, brokenRule, idParam, notFound, parse, rateLimit, requireRole, viewerOf, type Deps } from '../http.ts';
 import { remakePicture } from '../images.ts';
 import { writeLog } from '../modlog.ts';
 import { removed } from '../notify.ts';
 import { changeGroup } from './groups.ts';
-import { brokenRule } from './reports.ts';
 
 export const MAX_UPLOAD = 8 * 1024 * 1024;
 
 /** Where a picture goes: a column on someone's account or on a group. */
-interface Place { table: 'users' | 'groups'; column: 'avatar_id' | 'banner_id'; purpose: string; width: number; height: number }
-const AVATAR: Place = { table: 'users', column: 'avatar_id', purpose: 'avatar', width: 512, height: 512 };
-const BANNER: Place = { table: 'users', column: 'banner_id', purpose: 'user_banner', width: 1500, height: 500 };
-const GROUP_BANNER: Place = { ...BANNER, table: 'groups', purpose: 'group_banner' };
+export interface Place { table: 'users' | 'groups'; column: 'avatar_id' | 'banner_id'; purpose: string; width: number; height: number }
+export const AVATAR: Place = { table: 'users', column: 'avatar_id', purpose: 'avatar', width: 512, height: 512 };
+export const BANNER: Place = { table: 'users', column: 'banner_id', purpose: 'user_banner', width: 1500, height: 500 };
+export const GROUP_BANNER: Place = { ...BANNER, table: 'groups', purpose: 'group_banner' };
 
 /** Puts a picture in place, or takes it away, and marks the one that was there to be erased. */
-async function place(q: pg.PoolClient, { table, column }: Place, id: string, picture: string | null): Promise<void> {
+export async function place(q: pg.PoolClient, { table, column }: Place, id: string, picture: string | null): Promise<void> {
   const { rows } = await q.query<{ old: string | null }>(`select ${column} as old from ${table} where id = $1 and deleted_at is null for update`, [id]);
   if (!rows[0]) throw notFound();
   await q.query(`update ${table} set ${column} = $2 where id = $1`, [id, picture]);
   await q.query('update media set deleted_at = now() where id = $1', [rows[0].old]);
 }
+
+/**
+ * May viewer $1, who is staff if $3, open picture `m`? What they can see anyway, and what was reported unless the report
+ * is about them. Suspected child sexual abuse material (`sealed`) is never shown to anyone.
+ */
+export const CAN_OPEN = `(can_view_media($1, m.id) or ($3 and m.held is distinct from 'sealed' and exists (select 1 from reports r
+  where m.public_id in (r.snapshot ->> 'avatarId', r.snapshot ->> 'bannerId', r.snapshot ->> 'pictureId') and r.about_user_id is distinct from $1)))`;
 
 export function media({ db, storage, pack }: Deps): Router {
   const router = Router();
@@ -96,11 +102,7 @@ export function media({ db, storage, pack }: Deps): Router {
   router.get('/media/:id', async (req, res) => {
     const { id: me, role } = viewerOf(res);
     const id = await idParam(db, req, 'media');
-    // Staff can also open a picture that was reported, unless the report is about them.
-    const { rows } = await db.query<{ content_type: string }>(
-      `select content_type from media where id = $2 and (can_view_media($1, id)
-         or ($3 and exists (select 1 from reports where media.public_id in (snapshot ->> 'avatarId', snapshot ->> 'bannerId') and about_user_id is distinct from $1)))`,
-      [me, id, role !== 'member']);
+    const { rows } = await db.query<{ content_type: string }>(`select content_type from media m where id = $2 and ${CAN_OPEN}`, [me, id, role !== 'member']);
     const data = rows[0] ? await storage.get(id) : null;
     if (!data) throw notFound();
     res.set({ 'Content-Type': rows[0]!.content_type, 'Cache-Control': 'private, max-age=300', 'Content-Security-Policy': `default-src 'none'; sandbox` }).send(data);

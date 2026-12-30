@@ -34,6 +34,9 @@ export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T
   });
 }
 
+/** Which rule something broke, from the site's own list. Left out, the person is told only that it was removed. */
+export const brokenRule = (pack: SitePack) => z.enum(pack.content.reportReasons.map((r) => r.id)).optional();
+
 // People see short random IDs. The UUIDs behind them never leave the server. -----------------
 
 export const publicId = z.string().regex(/^[0-9A-Za-z]{11}$/);

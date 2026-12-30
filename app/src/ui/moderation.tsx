@@ -4,11 +4,11 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Image, Platform, View } from 'react-native';
 import pack from '@site-pack';
 import type { MessageKey } from '../../../packs/messages.ts';
-import { api, loadPicture, type Role, type StaffPerson, type Target } from '../lib/api.ts';
-import { useAction } from '../lib/data.ts';
+import { api, loadPicture, type PictureCheck, type Role, type StaffPerson, type Target } from '../lib/api.ts';
+import { useAction, useLoad } from '../lib/data.ts';
 import { useMe } from '../lib/session.tsx';
-import { t, words } from '../lib/text.ts';
-import { Button, Choice, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt, useColors } from './kit.tsx';
+import { t, when, words } from '../lib/text.ts';
+import { Button, Choice, Confirm, Dropdown, Field, Problem, Row, Sheet, space, Txt, useColors, useRadius } from './kit.tsx';
 
 export const targetName = (type: Target) => t(`target_${type}`);
 export const reasonName = (id: string) => pack.content.reportReasons.find((r) => r.id === id)?.label ?? id;
@@ -86,6 +86,64 @@ export function RolePicker({ person, onDone }: { person: StaffPerson; onDone: ()
       <Dropdown label={t('role')} value={person.role} onChange={(r) => { if (r !== person.role) setTo(r); }} options={(['member', 'moderator', 'admin'] as const).map((r) => [r, roleName(r)])} />
       {to ? <Confirm title={t('role_change_title', { name: person.displayName })} body={t(`role_${to}_body`)} action={t('role_change_action')} busy={busy} error={error} onClose={close}
         onYes={async () => { if (await run(() => api('PATCH', `/admin/users/${person.id}/role`, { role: to }))) { setTo(null); onDone(); } }} /> : null}
+    </>
+  );
+}
+
+const did = { nothing: 'pic_nothing', queued: 'pic_queued', hidden: 'pic_hid', sealed: 'pic_hid' } as const;
+/** Goes under any picture a moderator is looking at: what the automatic check saw, and what to do about the worst kind. */
+export function PictureNote({ id, onPreserved }: { id: string; onPreserved: () => void }) {
+  const me = useMe();
+  const c = useColors();
+  const radius = useRadius();
+  const { data: p, reload } = useLoad<PictureCheck>(`/mod/pictures/${id}`);
+  const { busy, error, run } = useAction();
+  if (!p) return null; // their own picture, or one that has just gone
+  const { check } = p;
+  const noted = check?.concerns.filter((x) => x.level !== 'none') ?? [];
+  return (
+    <View style={{ gap: space.s, padding: space.m, borderWidth: 1, borderColor: c.border, borderRadius: radius, backgroundColor: c.background }}>
+      <Txt kind="strong">{t('pic_check')}</Txt>
+      {!check ? <Txt tone="mutedText">{t('pic_none')}</Txt> : (
+        <>
+          {check.concerns.length === 0 ? <Txt>{t('pic_unclear')}</Txt> : noted.length === 0 ? <Txt>{t('pic_clear')}</Txt> : noted.map((x) => (
+            <View key={x.id}>
+              <Txt kind="strong" tone={x.level === 'high' ? 'danger' : 'text'}>{t('pic_level', { concern: x.label, level: t(`level_${x.level as 'low'}`) })}</Txt>
+              {x.saw ? <Txt>{x.saw}</Txt> : null}
+            </View>
+          ))}
+          <Txt kind="small" tone="mutedText">{`${t(did[check.did])} ${t('pic_at', { date: when(check.at) })}.`}</Txt>
+          <Problem error={error} />
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Button icon={check.wrong ? 'check' : 'thumb-down-off-alt'} label={t(check.wrong ? 'pic_wrong_done' : 'pic_wrong')} pressed={check.wrong} busy={busy}
+              onPress={async () => { if (await run(() => api('PUT', `/mod/pictures/${id}/wrong`, { wrong: !check.wrong }))) await reload(); }} />
+          </Row>
+          <Txt kind="small" tone="mutedText">{t('pic_wrong_note')}</Txt>
+        </>
+      )}
+      {p.hidden ? <Mark>{t('pic_is_hidden')}</Mark> : null}
+      <Txt kind="small" tone="mutedText">{t(me.role === 'admin' ? 'preserve_admin' : 'preserve_ask')}</Txt>
+      {me.role === 'admin' ? <Row><PreserveButton id={id} onDone={onPreserved} /></Row> : null}
+    </View>
+  );
+}
+
+/** For admins, and only for child sexual abuse material. */
+export function PreserveButton({ id, onDone }: { id: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const { busy, error, run, clear } = useAction();
+  return (
+    <>
+      <Button icon="lock-outline" label={t('preserve')} onPress={() => setOpen(true)} />
+      {open ? (
+        <Sheet title={t('preserve_title')} onClose={() => { setOpen(false); clear(); }}>
+          <Txt>{t('preserve_body')}</Txt>
+          <Txt kind="strong">{t('preserve_next')}</Txt>
+          <Problem error={error} />
+          <Row style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}><Button label={t('cancel')} onPress={() => { setOpen(false); clear(); }} />
+            <Button kind="danger" icon="lock-outline" label={t('preserve')} busy={busy} onPress={async () => { if (await run(() => api('POST', `/admin/pictures/${id}/preserve`, { reason: t('preserve_ban') }))) { setOpen(false); onDone(); } }} /></Row>
+        </Sheet>
+      ) : null}
     </>
   );
 }
