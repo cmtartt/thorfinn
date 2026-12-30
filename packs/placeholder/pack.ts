@@ -9,7 +9,7 @@ const pack: SitePack = {
     webOrigin: 'https://community.example.com', emailSender: 'hello@example.com',
   },
   look: plain.look,
-  // Sourced by the site's owner, never generated. Files go in this pack's art/ folder.
+  // Sourced by the site's owner, never generated. See packs/norse/art/README.md for where files go.
   art: { logo: null, tabIcon: null },
   words: {
     group: 'Group', groups: 'Groups', member: 'Member', members: 'Members',
