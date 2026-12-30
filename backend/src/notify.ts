@@ -1,6 +1,7 @@
 // Records what people should be told, in the same transaction as the thing itself. Sending something to a phone
 // later would start here too, from the rows this writes.
-// Two promises hold everywhere: nobody learns who reacted, who reported them or which moderator acted.
+// Two promises hold everywhere: nobody learns who reported them or which moderator acted. Reactions are told as a total:
+// who they came from is on the post itself, where blocks and older reactions are taken care of.
 import type { SitePack } from '../../packs/index.ts';
 import type { Queryable } from './db.ts';
 import type { Viewer } from './http.ts';

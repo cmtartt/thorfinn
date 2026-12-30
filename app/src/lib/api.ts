@@ -12,8 +12,10 @@ export interface Group {
   yourRole: 'member' | 'moderator' | 'owner' | null; status: 'member' | 'invited' | 'requested' | 'none';
   joinedAt?: string; rules?: string; welcome?: string; ownerTitle?: string; moderatorTitle?: string;
 }
-/** How many of each, and your own. Nobody can see who reacted, so there is nothing else to ask for. */
+/** How many of each, and your own. */
 export interface Reacted { reactions: Record<string, number>; yourReaction: string | null }
+/** Asked for separately. `others`: more people reacted than are named here. */
+export interface WhoReacted { items: { reaction: string; people: Person[]; others: boolean }[] }
 export interface Post extends Reacted {
   id: string; body: string; linkUrl: string | null; audience: 'everyone' | 'friends' | 'group'; createdAt: string;
   commentCount: number; author: Person; group: { id: string; name: string; yourRole: Group['yourRole'] } | null;

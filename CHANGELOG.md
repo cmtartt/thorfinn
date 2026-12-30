@@ -4,6 +4,13 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-26 (2026-12-30)
+- See who reacted: point at the reactions on a post or comment and a small box lists the names under each one. On a phone, hold a reaction. With a keyboard, tab to it
+- Anyone who can see the post can see the names. People you've blocked, or who have blocked you, are only "and others"
+- Reactions from before this version stay a number, because they were made when nobody could see them. Changing one names it from then on
+- Notifications still give only a total, and API tokens can't ask for the names
+- To update: on your computer, migrate and restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-25 (2026-12-30)
 - Picture check, part of the automatic check and off until you turn that on: every profile picture and banner that all members can see gets a level for nudity, hate symbols, gore and harassment. Low is only noted, medium goes to the moderators' reports, and high is hidden until a moderator decides. The levels are in `packs/norse/check.ts`, a draft for you to edit and approve
 - Moderators see what the check saw under any picture they open, with a button to say it was wrong. Members see none of it

@@ -107,7 +107,7 @@ Your test data stays, and so do `deploy/site.conf` and anything in `art-private/
 2. No community terms, colors or on-screen sentences in core code. The API returns codes such as `banned`; the app words them.
 3. Never edit a migration that has run on a live site. Add a new numbered file.
 4. IDs that leave the server are the short `public_id`, never the internal UUID. The tests fail if one gets out.
-5. Reaction counts are public, but who reacted is not. No answer from the API may give it away, notifications included: they give totals. The same goes for who reported something and which moderator acted.
+5. Anyone who can see a post or comment can see who reacted to it, except people on either side of a block and reactions from before rc-26. Those are only ever "others", without a number or a reason. Notifications give totals. Who reported something and which moderator acted is never given away.
 6. A new API route is closed to tokens until it is added to `packs/api.ts`.
 7. A bot is never staff, is marked as a bot wherever its name shows, and stops when the admin responsible for it does.
 8. Text in the repo must allow commercial use. Keep non-commercial translations out.
