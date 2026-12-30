@@ -1,10 +1,9 @@
-// What the automatic check looks for on the Norse site. DRAFT wording: the owner knows this community's coded
-// language better than any draft. Edit it, then set `reviewed` to true. To see how well it does on `samples`,
-// run `deploy/admin.sh check-samples`.
+// What the automatic check looks for on the Norse site. The owner approved this wording on 2026-12-30. To see how well
+// it does on `samples`, run `deploy/admin.sh check-samples`, and again after every change.
 import type { CheckRules } from '../check.ts';
 
 const check: CheckRules = {
-  reviewed: false,
+  reviewed: true,
   about: 'A community for Norse pagans and heathens, for adults. Everyone who comes in good faith is welcome, whatever their ancestry, race, gender or orientation. The rule that matters most here is no folkism: the claim that ancestry, blood or race decides who may follow these gods. It is often said politely or in code. Members also talk constantly about runes, gods, ancestors, sagas, ritual, drinking and battle, and all of that is ordinary.',
   flag: [
     'Folkism, open or coded: saying the gods, runes or rites belong to one ancestry, race or bloodline, or that others should keep to the gods of "their own people"',
