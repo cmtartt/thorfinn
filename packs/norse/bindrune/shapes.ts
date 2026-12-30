@@ -1,4 +1,4 @@
-// The geometry of the bindrune maker: splitting runes into strokes, placing and turning them, snapping, and drawing.
+// The geometry of the bindrune maker: splitting runes into strokes, placing, turning and resizing them, snapping, and drawing.
 // Lengths are in the drawing's own units, where a rune is 60 tall. Angles are in degrees, clockwise on screen.
 import { LINE, runes } from './runes.ts';
 
@@ -15,6 +15,7 @@ export interface Piece {
   angle: number;
   rest: number; // the angle the person chose, which it returns to when pulled away from a slant it turned to match
   flip: boolean;
+  scale: number; // 1 is the size it was drawn at. Its lines get thicker and thinner with it
 }
 
 const HALF = LINE / 2;
@@ -31,7 +32,7 @@ const spin = (p: Point, degrees: number): Point => {
   const r = degrees * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
   return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
 };
-const tidy = (degrees: number) => { const a = ((degrees + 180) % 360 + 360) % 360 - 180; return Math.abs(a) < 1e-9 ? 0 : a; };
+export const tidy = (degrees: number) => { const a = ((degrees + 180) % 360 + 360) % 360 - 180; return Math.abs(a) < 1e-9 ? 0 : a; };
 /** How far to turn one stroke so it lies along another, whichever way round they were drawn: -90 to 90. */
 const between = (m: Stroke, f: Stroke) => {
   const [a, b] = [sub(m[1], m[0]), sub(f[1], f[0])];
@@ -104,21 +105,36 @@ export const shapes: Record<string, Shape> = Object.fromEntries(runes.map((r) =>
 
 // Placing and turning. ----------------------------------------------------------
 
-const allParts = (rune: string) => shapes[rune]!.strokes.map((_, i) => i);
-export const whole = (rune: string, id: number, x = 0, y = 0): Piece => ({ id, rune, parts: allParts(rune), from: id, x, y, angle: 0, rest: 0, flip: false });
+/** The numbers of a rune's strokes, or null if there is no such rune. */
+export const allParts = (rune: string) => (Object.hasOwn(shapes, rune) ? shapes[rune]!.strokes.map((_, i) => i) : null);
+export const whole = (rune: string, id: number, x = 0, y = 0): Piece => ({ id, rune, parts: allParts(rune)!, from: id, x, y, angle: 0, rest: 0, flip: false, scale: 1 });
 const placed = (piece: Piece, p: Point): Point => {
   const [x, y] = sub(p, shapes[piece.rune]!.middle);
-  return add(spin([piece.flip ? -x : x, y], piece.angle), [piece.x, piece.y]);
+  return add(spin(times([piece.flip ? -x : x, y], piece.scale), piece.angle), [piece.x, piece.y]);
 };
 const placedLine = (piece: Piece, [a, b]: Stroke): Stroke => [placed(piece, a), placed(piece, b)];
 export const strokesOf = (piece: Piece): Stroke[] => piece.parts.map((i) => placedLine(piece, shapes[piece.rune]!.strokes[i]!));
+const upright = (piece: Piece) => around(piece.parts.flatMap((i) => shapes[piece.rune]!.strokes[i]!));
 /** The middle of a piece as drawn upright, so it stays put however often the piece is turned. */
-export const middleOf = (piece: Piece): Point => { const b = around(piece.parts.flatMap((i) => shapes[piece.rune]!.strokes[i]!)); return placed(piece, [b.x + b.w / 2, b.y + b.h / 2]); };
+export const middleOf = (piece: Piece): Point => { const b = upright(piece); return placed(piece, [b.x + b.w / 2, b.y + b.h / 2]); };
+/** The corners of the frame around a piece's centre lines, which turns with it. Each is opposite the one two further on. `out` makes the frame larger. */
+export const cornersOf = (piece: Piece, out = 0): Point[] => {
+  const { w, h } = upright(piece), [x, y] = [w / 2 * piece.scale + out, h / 2 * piece.scale + out];
+  return ([[-x, -y], [x, -y], [x, y], [-x, y]] as Point[]).map((p) => add(middleOf(piece), spin(p, piece.angle)));
+};
 export const moved = (piece: Piece, by: Point): Piece => ({ ...piece, x: piece.x + by[0], y: piece.y + by[1] });
 /** Turns a piece around a point, which stays where it is. */
 export function turned(piece: Piece, by: number, pivot: Point = middleOf(piece)): Piece {
   const [x, y] = add(pivot, spin(sub([piece.x, piece.y], pivot), by));
   return { ...piece, x, y, angle: tidy(piece.angle + by) };
+}
+export const SMALLEST = 0.25, LARGEST = 4;
+const allowed = (scale: number) => Math.max(SMALLEST, Math.min(LARGEST, scale));
+/** Makes a piece another size, around a point that stays where it is. */
+export function sized(piece: Piece, scale: number, pivot: Point = middleOf(piece)): Piece {
+  const to = allowed(scale);
+  const [x, y] = add(pivot, times(sub([piece.x, piece.y], pivot), to / piece.scale));
+  return { ...piece, x, y, scale: to };
 }
 export const mirrored = (piece: Piece): Piece =>
   ({ ...piece, flip: !piece.flip, x: 2 * middleOf(piece)[0] - piece.x, angle: tidy(-piece.angle), rest: tidy(-piece.rest) });
@@ -130,16 +146,16 @@ export const isWhole = (piece: Piece) => piece.parts.length === shapes[piece.run
 /** Gathers a rune's strokes again around one of its pieces, bringing back any that were deleted. */
 export const putBack = (pieces: Piece[], id: number): Piece[] => {
   const kept = pieces.find((p) => p.id === id);
-  return kept ? pieces.filter((p) => p.id === id || p.from !== kept.from).map((p) => (p.id === id ? { ...p, parts: allParts(p.rune) } : p)) : pieces;
+  return kept ? pieces.filter((p) => p.id === id || p.from !== kept.from).map((p) => (p.id === id ? { ...p, parts: allParts(p.rune)! } : p)) : pieces;
 };
 
 /** What is under a finger: the nearest stroke within reach. When strokes share a spot, `prefer` wins, then the newest. */
 export function hit(pieces: Piece[], at: Point, reach: number, prefer?: number): { id: number; part: number } | null {
-  let best: { id: number; part: number } | null = null, least = reach;
+  let best: { id: number; part: number } | null = null, least = Infinity;
   for (const piece of [...pieces].sort((a, b) => Number(b.id === prefer) - Number(a.id === prefer) || pieces.indexOf(b) - pieces.indexOf(a))) {
     strokesOf(piece).forEach((s, i) => {
       const far = size(sub(at, nearest(at, s).at));
-      if (far < least - 0.01) { least = far; best = { id: piece.id, part: piece.parts[i]! }; }
+      if (far < Math.max(reach, HALF * piece.scale) && far < least - 0.01) { least = far; best = { id: piece.id, part: piece.parts[i]! }; }
     });
   }
   return best;
@@ -216,6 +232,20 @@ export function turnTo(piece: Piece, angle: number, fixed: Stroke[], reach: numb
   return { ...landed, rest: landed.angle };
 }
 
+/** Makes a piece another size, stopping lightly at its original size and where a stroke gets as long as one that runs the same way nearby. */
+export function sizeTo(piece: Piece, scale: number, pivot: Point, fixed: Stroke[], reach: number): { piece: Piece; marks: Point[] } {
+  const free = sized(piece, scale, pivot);
+  const own = strokesOf(free);
+  const stops: { scale: number; marks: Point[] }[] = [{ scale: 1, marks: [] }];
+  for (const m of own) for (const f of fixed) {
+    if (Math.abs(between(m, f)) < 0.5 && gap(m, f).far <= reach * 4) stops.push({ scale: free.scale * size(sub(f[1], f[0])) / size(sub(m[1], m[0])), marks: [...f] });
+  }
+  const far = Math.max(...own.flat().map((p) => size(sub(p, pivot))));
+  const off = (s: { scale: number }) => Math.abs(s.scale / free.scale - 1) * far; // how far the farthest end would jump
+  const best = stops.filter((s) => allowed(s.scale) === s.scale).reduce((a, b) => (off(b) < off(a) - 1e-6 ? b : a));
+  return off(best) <= reach / 2 ? { piece: sized(free, best.scale, pivot), marks: best.marks } : { piece: free, marks: [] };
+}
+
 // Drawing. ----------------------------------------------------------------------
 
 /** Joins strokes that lie on top of each other into one. */
@@ -238,37 +268,38 @@ export function merged(strokes: Stroke[]): Stroke[] {
 }
 
 const MITER = 4; // how far a sharp point may reach, in line widths, before it is cut off
-/** Fills the notch where two strokes meet at `at`, coming from `a` and `b`. */
-function corner(at: Point, [a, b]: Stroke, sharp: boolean): Point[] | null {
+/** Fills the notch where two strokes meet at `at`, coming from `a` and `b`. `halves` are half of each one's thickness, the same for both if it's sharp. */
+function corner(at: Point, [a, b]: Stroke, sharp: boolean, halves: Point): Point[] | null {
   const [u, v] = [unit(sub(at, a)), unit(sub(b, at))];
   const turn = cross(u, v);
   if (Math.abs(turn) < 1e-3) return null;
-  const side = turn > 0 ? -HALF : HALF; // the outside of the bend
-  const [p, q]: Stroke = [add(at, times([-u[1], u[0]], side)), add(at, times([-v[1], v[0]], side))];
+  const side = turn > 0 ? -1 : 1; // the outside of the bend
+  const [p, q]: Stroke = [add(at, times([-u[1], u[0]], side * halves[0])), add(at, times([-v[1], v[0]], side * halves[1]))];
   const reach = Math.sqrt((1 + dot(u, v)) / 2); // half the bend's cosine
   if (!sharp || 1 / reach > MITER) return [at, p, q];
   const out = add(sub(p, at), sub(q, at));
-  return [at, p, add(at, times(unit(out), HALF / reach)), q];
+  return [at, p, add(at, times(unit(out), halves[0] / reach)), q];
 }
 
 /** The filled shapes that make up a drawing, all going round the same way so that overlaps stay filled. */
 function outlines(pieces: Piece[]): Point[][] {
-  const lines: Stroke[] = [], fills: Point[][] = [];
-  const ends: { at: Point; far: Point; piece: number }[] = [];
+  const lines = new Map<number, Stroke[]>(), fills: Point[][] = [];
+  const ends: { at: Point; far: Point; piece: number; half: number }[] = [];
   for (const piece of pieces) {
     const shape = shapes[piece.rune]!;
-    const own = strokesOf(piece);
+    const own = strokesOf(piece), half = HALF * piece.scale;
     const shown = (i: number) => (i >= 0 ? piece.parts.includes(i) : shape.caps[-i - 1]!.joins.filter((j) => piece.parts.includes(j)).length >= 2);
-    lines.push(...own, ...shape.caps.filter((_, i) => shown(-i - 1)).map((cap) => placedLine(piece, cap.line)));
-    for (const c of shape.corners) if (c.of.every(shown)) { const fill = corner(placed(piece, c.at), placedLine(piece, c.ends), c.sharp); if (fill) fills.push(fill); }
-    for (const [a, b] of own) ends.push({ at: a, far: b, piece: piece.id }, { at: b, far: a, piece: piece.id });
+    const key = Math.round(half * 1000) / 1000; // only lines of one thickness can become one
+    lines.set(key, [...lines.get(key) ?? [], ...own, ...shape.caps.filter((_, i) => shown(-i - 1)).map((cap) => placedLine(piece, cap.line))]);
+    for (const c of shape.corners) if (c.of.every(shown)) { const fill = corner(placed(piece, c.at), placedLine(piece, c.ends), c.sharp, [half, half]); if (fill) fills.push(fill); }
+    for (const [a, b] of own) ends.push({ at: a, far: b, piece: piece.id, half }, { at: b, far: a, piece: piece.id, half });
   }
   // Where the ends of different pieces meet.
   ends.forEach((a, i) => ends.slice(i + 1).forEach((b) => {
-    const fill = a.piece !== b.piece && same(a.at, b.at) ? corner(a.at, [a.far, b.far], false) : null;
+    const fill = a.piece !== b.piece && same(a.at, b.at) ? corner(a.at, [a.far, b.far], false, [a.half, b.half]) : null;
     if (fill) fills.push(fill);
   }));
-  const bars = merged(lines).map((s): Point[] => { const n = times(normal(s), HALF); return [add(s[0], n), add(s[1], n), sub(s[1], n), sub(s[0], n)]; });
+  const bars = [...lines].flatMap(([half, own]) => merged(own).map((s): Point[] => { const n = times(normal(s), half); return [add(s[0], n), add(s[1], n), sub(s[1], n), sub(s[0], n)]; }));
   return [...bars, ...fills].map((shape) => (shape.reduce((sum, p, i) => sum + cross(p, shape[(i + 1) % shape.length]!), 0) < 0 ? [...shape].reverse() : shape));
 }
 const short = (n: number) => String(Math.round(n * 100) / 100 || 0);

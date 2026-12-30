@@ -697,9 +697,21 @@ await step('bindrunes: snap two runes together, pull a stroke off and put it bac
     assert.deepEqual(await drawing(), bound, 'undo goes all the way back');
     // The knob: a quarter turn, landing exactly on the stop.
     await button(p, 'Start over').click();
+    const asked = p.getByRole('dialog', { name: 'Clear your bindrune?' });
+    await asked.waitFor();
+    if (at === 'phone') await shot(p, 'bindrune-start-over');
+    await p.keyboard.press('Escape');
+    await asked.waitFor({ state: 'detached' });
+    await canvas.and(p.getByRole('group', { name: /2 pieces/ })).waitFor(); // only the question closed, not the toy
+    await button(p, 'Start over').click();
+    await asked.getByRole('button', { name: 'Cancel' }).click();
+    assert.deepEqual(await drawing(), bound, 'cancelling keeps it');
+    await button(p, 'Start over').click();
+    await asked.getByRole('button', { name: 'Start over' }).click();
+    await asked.waitFor({ state: 'detached' });
     await button(p, 'Whole runes').click();
     await button(p, 'Add Isa').click();
-    const knob = 70 - 30 * 200 / (await canvas.boundingBox()).width;
+    const knob = 70 - 38 * 200 / (await canvas.boundingBox()).width;
     await drag([100, knob], [100 + (100 - knob), 99]);
     const flat = await drawing();
     assert.ok(Math.abs(flat.w - 68) < 0.1 && Math.abs(flat.h - 12) < 0.1, `lies flat: ${flat.w} by ${flat.h}`);
@@ -708,6 +720,42 @@ await step('bindrunes: snap two runes together, pull a stroke off and put it bac
     assert.deepEqual([again.w, again.h], [flat.w, flat.h], 'mirroring reverses a turn');
     const png = await download('PNG');
     assert.equal(png.readUInt32BE(16), 2048);
+    // Resize by a corner: the lines scale too, and the opposite corner stays. Then save, start over and open it again.
+    const clear = async () => { await button(p, 'Start over').click(); await asked.getByRole('button', { name: 'Start over' }).click(); await asked.waitFor({ state: 'detached' }); };
+    await clear();
+    await button(p, 'Add Isa').click();
+    const out = 2 + 12 * 200 / (await canvas.boundingBox()).width;
+    await drag([100 + out, 130 + out], [100 + out, 160 + out], false);
+    await shot(p, `bindrune-resize-${at}`);
+    await p.mouse.up();
+    const long = await drawing();
+    assert.ok(Math.abs(long.w - 14) < 0.2 && Math.abs(long.h - 98) < 1, `half as big again: ${long.w} by ${long.h}`);
+    await button(p, 'Make smaller').click(); await button(p, 'Make larger').click();
+    await canvas.and(p.getByRole('group', { name: /at 150% of its size/ })).waitFor();
+    await button(p, 'Add Ansuz').click();
+    const design = await drawing();
+    await p.getByLabel('Name', { exact: true }).fill('Wolf: test');
+    const [saved] = await Promise.all([p.waitForEvent('download'), button(p, 'Save .rune').click()]);
+    assert.equal(saved.suggestedFilename(), 'Wolf test.rune');
+    const runeFile = { name: 'Wolf test.rune', mimeType: '', buffer: Buffer.concat(await (await saved.createReadStream()).toArray()) };
+    await shot(p, `bindrune-save-${at}`);
+    await clear();
+    assert.equal(await p.getByLabel('Name', { exact: true }).inputValue(), '');
+    const requests = [];
+    const note = (r) => { if (r.method() !== 'GET') requests.push(r.url()); };
+    p.on('request', note);
+    await p.getByTestId('text-file').setInputFiles({ name: 'cat.rune', mimeType: '', buffer: runeFile.buffer.subarray(0, 100) });
+    await p.getByRole('alert').getByText(/cat\.rune can.t be opened/).waitFor();
+    await p.getByTestId('text-file').setInputFiles(runeFile);
+    await canvas.and(p.getByRole('group', { name: /2 pieces/ })).waitFor();
+    assert.equal(await p.getByRole('alert').count(), 0);
+    assert.deepEqual(await drawing(), design, 'opens exactly as it was saved');
+    assert.equal(await p.getByLabel('Name', { exact: true }).inputValue(), 'Wolf test');
+    assert.deepEqual(requests, [], 'nothing is sent to the server');
+    p.off('request', note);
+    await button(p, 'Undo').click();
+    await text(p, /Tap a rune to add it/).waitFor();
+    await button(p, 'Add Isa').click();
     // From the keyboard, and still there after closing.
     await canvas.focus();
     await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Escape');

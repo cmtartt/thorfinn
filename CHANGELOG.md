@@ -4,6 +4,14 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-27 (2026-12-30)
+- Bindrune maker: save a design as a `.rune` file and open it later to go on with it. Every rune, stroke, position, angle, size and mirroring comes back, and still snaps. Undo brings back whatever was open before
+- A `.rune` file is JSON with a version number. It is read in the browser and never sent to the server. A damaged file, or one that isn't a bindrune, gets a plain message
+- You name a design, and the `.rune`, SVG and PNG files all use that name
+- Resize a rune or a single stroke, from a quarter to four times its size: drag a square at any corner, or use the Smaller and Larger buttons. Lines get thicker and thinner with it. It stops lightly at the original size, and when a stroke gets as long as one nearby that runs the same way
+- "Start over" asks first
+- To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-25 (2026-12-30)
 - Picture check, part of the automatic check and off until you turn that on: every profile picture and banner that all members can see gets a level for nudity, hate symbols, gore and harassment. Low is only noted, medium goes to the moderators' reports, and high is hidden until a moderator decides. The levels are in `packs/norse/check.ts`, a draft for you to edit and approve
 - Moderators see what the check saw under any picture they open, with a button to say it was wrong. Members see none of it
