@@ -3,3 +3,8 @@ dist/
 .env
 .media/
 deploy/site.conf
+.DS_Store
+# Licensed art stays out of the public repo. Only the empty folders are kept.
+packs/*/art-private/**
+!packs/*/art-private/*/
+!packs/*/art-private/*/.gitkeep

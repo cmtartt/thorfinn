@@ -9,7 +9,7 @@ const pack: SitePack = {
     webOrigin: 'https://thorfinn.everheartempire.com', emailSender: 'empress@everheartempire.com',
   },
   look: peat.look,
-  // Sourced by the site's owner, never generated. Files go in this pack's art/ folder.
+  // Sourced by the site's owner, never generated. See art/README.md for where files go.
   art: { logo: null, tabIcon: null },
   words: {
     group: 'Group', groups: 'Groups', circle: 'Kindred', circles: 'Kindreds', member: 'Member', members: 'Members',

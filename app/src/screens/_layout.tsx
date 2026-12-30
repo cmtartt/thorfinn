@@ -17,7 +17,7 @@ import { Badge, Icon, Loading, Logo, space, Txt, useColors, useRadius, useWide, 
 export default function Root() {
   return (
     <SafeAreaProvider>
-      <Head><title>{pack.identity.name}</title>{pack.art.tabIcon ? <link rel="icon" href={`/art/${pack.art.tabIcon.file}`} /> : null}</Head>
+      <Head><title>{pack.identity.name}</title>{pack.art.tabIcon ? <link rel="icon" href={`/${pack.art.tabIcon.file}`} /> : null}</Head>
       <StatusBar style="auto" />
       <AppearanceProvider><SessionProvider><Gate /></SessionProvider></AppearanceProvider>
     </SafeAreaProvider>

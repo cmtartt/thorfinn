@@ -63,16 +63,17 @@ Members pick a theme, light or dark, and a text size under Settings. The themes 
 
 ## Update to a newer version
 
-Stop both terminals, replace the project folder with the new one, keeping the same folder name, and then in the project folder:
+Stop both terminals, and then in the project folder:
 
 ```sh
+git pull
 npm install
 docker compose up -d
 export DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres SITE_PACK=norse
 npm run admin -- migrate
 ```
 
-Your test data stays. To start over with fresh test members instead, run `docker compose down -v` first, then follow "Run it" and "See the app".
+Your test data stays, and so do `deploy/site.conf` and anything in `art-private/`. Git doesn't have those, so if you ever start from a fresh folder, copy them over first. To start over with fresh test members instead, run `docker compose down -v` first, then follow "Run it" and "See the app".
 
 ## Where things are
 
@@ -81,6 +82,8 @@ Your test data stays. To start over with fresh test members instead, run `docker
 | `packs/norse/pack.ts` | The Norse site's name, colors, wording, guidelines and settings |
 | `packs/placeholder/pack.ts` | A plain pack; copy it to start a new site, then add it to `packs/index.ts` |
 | `packs/norse/themes/` | The Norse site's colors, fonts and corners, one file per theme |
+| `packs/norse/art/` | Art you may share, sorted by folder. Its README says where files go |
+| `packs/norse/art-private/` | Licensed art, such as Shutterstock. Git ignores it, so **keep your own backup** |
 | `packs/schema.ts` | What a pack may set, and the checks it must pass |
 | `backend/migrations/002_visibility.sql` | **The visibility rule.** Every query for member content must use it |
 | `packs/norse/toys/` | What the floating button opens. `toys` in `pack.ts` decides which are on |
@@ -108,6 +111,10 @@ Your test data stays. To start over with fresh test members instead, run `docker
 8. Text in the repo must allow commercial use. Keep non-commercial translations out.
 9. The live connection says that something changed, never what. The app then asks the API, where the visibility rules are. Don't signal someone about anything they couldn't see: silence has to look the same as nothing happening.
 10. Secrets stay in AWS, never in a pack, a script or `site.conf`.
+
+## License
+
+The code is under the [MIT license](LICENSE). Art and media are not: each piece keeps the license in its credit, in the site pack or [CREDITS.md](CREDITS.md).
 
 ## Putting it on AWS
 

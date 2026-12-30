@@ -165,8 +165,12 @@ export const Empty = ({ title, body, children }: { title?: string; body: string;
 export const Rule = () => <View style={{ height: 1, backgroundColor: useColors().border }} />;
 
 /** The site's own logo, once its owner has sourced one. Until then the name stands alone. */
-export const Logo = ({ size }: { size: number }) => pack.art.logo
-  ? <Image source={{ uri: `/art/${pack.art.logo.file}` }} alt={pack.art.logo.alt} resizeMode="contain" style={{ width: size, height: size }} /> : null;
+export function Logo({ size }: { size: number }) {
+  const [missing, setMissing] = useState(false); // licensed art isn't in every copy of the code
+  const logo = pack.art.logo;
+  return logo && !missing
+    ? <Image source={{ uri: `/${logo.file}` }} alt={logo.alt} onError={() => setMissing(true)} resizeMode="contain" style={{ width: size, height: size }} /> : null;
+}
 
 /** A scrolling screen with a readable column. */
 export function Screen({ children, narrow }: { children: ReactNode; narrow?: boolean }) {
