@@ -40,6 +40,7 @@ const pack: SitePack = {
       'AI-made posts are allowed, and we don\u2019t judge their quality. What you post is on your reputation, and others are free to say what they think of it. Groups and kindreds may set stricter rules for their own space.',
       'Using AI is never an excuse. Harassment, impersonation, spam, faked images of real people and folkism break the rules however they were made.',
       'Don\'t be a jerk.',
+      'All content here is subject to scanning by automated tools, think carefully before posting. All content is subject to moderation.',
     ],
     reportReasons: [
       { id: 'folkism', label: 'Folkism, racism or extremism' },
