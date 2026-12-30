@@ -27,7 +27,7 @@ export const defaultMessages = {
   compose_action: 'Publish', characters_left: '{n} left',
   feed_empty_title: 'It\u2019s quiet here', feed_empty: 'Follow some people and what they share will show up here.', feed_find_people: 'Find people',
   feed_views: 'Which {posts~} to show', firehose: 'Firehose', feed_try_firehose: 'Drink from the firehose', firehose_empty: 'Nobody has shared anything you can see yet.',
-  reactions: 'Reactions', reaction_count: '{label}: {n}', read_more: 'Read more', load_more: 'Load more', refresh: 'Refresh',
+  reactions: 'Reactions', reaction_count: '{label}: {n}', who_reacted_more: '{names} and others', who_reacted_unnamed: 'Names not shown', who_reacted_hint: 'Hold to see who reacted', read_more: 'Read more', load_more: 'Load more', refresh: 'Refresh',
   copy_link: 'Copy link', link_copied: 'Link copied', link_copy_failed: 'Couldn\u2019t copy. Here\u2019s the link:',
   comment_prompt: 'Write a {comment~}', comment_action: '{comment}', no_comments: 'No {comments~} yet.', comment_count_one: '1 {comment~}', comment_count: '{n} {comments~}',
   more_actions: 'More actions', delete: 'Delete', cancel: 'Cancel', close: 'Close', save: 'Save', saved: 'Saved.',
@@ -62,7 +62,7 @@ export const defaultMessages = {
   // Reporting
   report_title: 'Report to the moderators', report_reason: 'What\u2019s wrong?', report_note: 'Anything they should know? (optional)', report_action: 'Send report',
   report_done: 'Thank you. A moderator will look at it. The person won\u2019t be told who reported them.',
-  // Notifications. They never name who reacted, who reported something or which moderator acted.
+  // Notifications. Reactions are given as a total. They never name who reported something or which moderator acted.
   nav_notifications: 'Notifications', notifications_empty: 'Nothing yet. Reactions, comments and anything moderators decide about you will show up here.', new_mark: 'New',
   n_reaction_post_one: '1 person reacted to your {post~}', n_reaction_post: '{n} people reacted to your {post~}', n_reaction_comment_one: '1 person reacted to your {comment~}', n_reaction_comment: '{n} people reacted to your {comment~}',
   n_comment: '{name} commented on your {post~}', n_comment_two: '{name} and 1 other commented on your {post~}', n_comment_many: '{name} and {n} others commented on your {post~}',

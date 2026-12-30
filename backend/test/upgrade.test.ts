@@ -54,3 +54,30 @@ test('a live site from before short IDs keeps everything when it is upgraded', a
   }, 'copies kept with reports lose their UUIDs too');
   assert.deepEqual(await migrate(db, all), [], 'and running it again does nothing');
 });
+
+test('reactions from before names were shown stay unnamed after the upgrade', async (t) => {
+  const all = new URL('../migrations/', import.meta.url);
+  const old = pathToFileURL(`${await mkdtemp(`${tmpdir()}/old-`)}/`);
+  for (const f of await readdir(all)) if (f < '016') await cp(new URL(f, all), new URL(f, old));
+  const name = `test_${randomUUID().replaceAll('-', '')}`;
+  const root = connect(adminUrl, 1);
+  await root.query(`create database ${name}`);
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  const db = connect(url.href, 2);
+  t.after(async () => { await db.end(); await root.query(`drop database ${name} with (force)`); await root.end(); });
+  await migrate(db, old);
+  const { rows: [a] } = await db.query(`insert into users (auth_provider_id, handle) values ('p-a', 'ann') returning id`);
+  const add = async (reaction: string) => {
+    const { rows: [p] } = await db.query(`insert into posts (author_id, body, audience) values ($1, 'x', 'everyone') returning id`, [a.id]);
+    const { rows: [c] } = await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 'x') returning id`, [p.id, a.id]);
+    await db.query('insert into post_reactions (post_id, user_id, reaction) values ($1, $2, $3)', [p.id, a.id, reaction]);
+    await db.query('insert into comment_reactions (comment_id, user_id, reaction) values ($1, $2, $3)', [c.id, a.id, reaction]);
+  };
+  await add('before');
+  await migrate(db, all);
+  await add('after');
+  for (const table of ['post_reactions', 'comment_reactions']) {
+    assert.deepEqual((await db.query(`select reaction, named from ${table} order by named`)).rows, [{ reaction: 'before', named: false }, { reaction: 'after', named: true }]);
+  }
+});
