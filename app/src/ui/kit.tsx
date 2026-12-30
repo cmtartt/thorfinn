@@ -182,20 +182,25 @@ export function Screen({ children, narrow }: { children: ReactNode; narrow?: boo
   );
 }
 
+const sheets: object[] = []; // the open ones, newest last. Only that one listens to the keyboard
 export function Sheet({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const c = useColors();
   const radius = useRadius();
   const box = useRef<ComponentRef<typeof View>>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  // On the web, one sheet replacing another loses the built-in Escape and focus handling.
+  // On the web, one sheet replacing another loses the built-in Escape and focus handling. The built-in Escape
+  // also comes when the key is let go, by which time it would close the sheet underneath too, so it's off.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const timer = setTimeout(() => {
       const el = box.current as unknown as HTMLElement | null;
       if (el && !el.contains(document.activeElement)) el.focus();
     }, 50);
+    const me = {};
+    sheets.push(me);
     const onKey = (e: KeyboardEvent) => {
+      if (sheets.at(-1) !== me) return;
       if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
       const el = box.current as unknown as HTMLElement | null;
       if (e.key !== 'Tab' || !el) return;
@@ -206,10 +211,10 @@ export function Sheet({ title, onClose, wide, children }: { title: string; onClo
       stops[next]?.focus();
     };
     document.addEventListener('keydown', onKey, true);
-    return () => { clearTimeout(timer); document.removeEventListener('keydown', onKey, true); };
+    return () => { sheets.splice(sheets.indexOf(me), 1); clearTimeout(timer); document.removeEventListener('keydown', onKey, true); };
   }, []);
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+    <Modal transparent visible animationType="fade" onRequestClose={Platform.OS === 'web' ? undefined : onClose}>
       <View style={{ flex: 1, justifyContent: 'center', padding: space.l }}>
         <Pressable aria-hidden tabIndex={-1} onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'black', opacity: 0.5 }} />
         <View ref={box} {...(Platform.OS === 'web' ? { tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': title } as object : {})}

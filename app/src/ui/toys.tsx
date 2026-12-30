@@ -1,6 +1,6 @@
 // The floating button, and the sheet a toy opens in. What the toys are is up to the site's pack.
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Share } from 'react-native';
 import pack from '@site-pack';
 import toys from '@site-toys';
@@ -49,23 +49,55 @@ export function CopyText({ text }: { text: string }) {
   return <Button icon={done ? 'check' : 'content-copy'} label={t(done ? 'copied' : 'copy')} onPress={copy} />;
 }
 
+// The phone apps don't exist yet. They will need a save dialog and a file picker here; until then there is no button that does nothing.
+const web = Platform.OS === 'web';
+function save(blob: Blob | null, file: string) {
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: file }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Downloads text under a file name of its own. Made in the browser, so nothing is sent anywhere. */
+export function SaveText({ label, file, text }: { label: string; file: string; text: (() => string) | null }) {
+  // Not saved as JSON or plain text, because some phones would then put their own ending behind the name.
+  return web ? <Button icon="save" label={label} disabled={!text} onPress={() => { if (text) save(new Blob([text()], { type: 'application/octet-stream' }), file); }} /> : null;
+}
+
+const LARGEST = 1_000_000; // bytes
+/** Reads a text file the person picks. It stays in the browser. `text` is null when it's too large or can't be read. */
+export function OpenText({ label, onOpen }: { label: string; onOpen: (file: { name: string; text: string | null }) => void }) {
+  const chooser = useRef<HTMLInputElement>(null);
+  const latest = useRef(onOpen); // reading takes a moment
+  latest.current = onOpen;
+  useEffect(() => () => { latest.current = () => {}; }, []);
+  if (!web) return null;
+  const pick = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const text = file.size > LARGEST ? null : await file.text().catch(() => null);
+    input.value = ''; // so the same file can be picked again
+    latest.current({ name: file.name, text });
+  };
+  return (
+    <>
+      {/* No `accept`: some phones grey out every file with an ending they don't know. */}
+      {createElement('input', { ref: chooser, type: 'file', 'data-testid': 'text-file', 'aria-hidden': true, tabIndex: -1, style: { display: 'none' }, onChange: (e: { target: HTMLInputElement }) => void pick(e.target) })}
+      <Button icon="folder-open" label={label} onPress={() => chooser.current?.click()} />
+    </>
+  );
+}
+
 const LONGEST = 2048; // the longer side of a PNG, in pixels
 
 /** Downloads a drawing as SVG or PNG: one filled path, black on a see-through background. Made in the browser, so nothing is sent anywhere. */
 export function SaveDrawing({ name, drawing }: { name: string; drawing: { d: string; box: { x: number; y: number; w: number; h: number } } | null }) {
-  // The phone apps don't exist yet. They will need a save dialog here; until then there is no button that does nothing.
-  if (Platform.OS !== 'web') return null;
-  const save = (blob: Blob | null, ending: string) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    Object.assign(document.createElement('a'), { href: url, download: `${name}.${ending}` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  };
+  if (!web) return null;
   const svg = () => {
     if (!drawing) return;
     const { d, box } = drawing;
     const [x, y, w, h] = [box.x, box.y, box.w, box.h].map((n) => Math.round(n * 100) / 100);
-    save(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}"><path d="${d}"/></svg>\n`], { type: 'image/svg+xml' }), 'svg');
+    save(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}"><path d="${d}"/></svg>\n`], { type: 'image/svg+xml' }), `${name}.svg`);
   };
   const png = () => {
     if (!drawing) return;
@@ -76,7 +108,7 @@ export function SaveDrawing({ name, drawing }: { name: string; drawing: { d: str
     pen.scale(k, k);
     pen.translate(-box.x, -box.y);
     pen.fill(new Path2D(d));
-    canvas.toBlob((blob) => save(blob, 'png'), 'image/png');
+    canvas.toBlob((blob) => save(blob, `${name}.png`), 'image/png');
   };
   return (
     <Row style={{ flexWrap: 'wrap' }}>

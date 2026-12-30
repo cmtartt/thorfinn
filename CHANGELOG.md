@@ -4,6 +4,14 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-27 (2026-12-30)
+- Bindrune maker: save a design as a `.rune` file and open it later to go on with it. Every rune, stroke, position, angle, size and mirroring comes back, and still snaps. Undo brings back whatever was open before
+- A `.rune` file is JSON with a version number. It is read in the browser and never sent to the server. A damaged file, or one that isn't a bindrune, gets a plain message
+- You name a design, and the `.rune`, SVG and PNG files all use that name
+- Resize a rune or a single stroke, from a quarter to four times its size: drag a square at any corner, or use the Smaller and Larger buttons. Lines get thicker and thinner with it. It stops lightly at the original size, and when a stroke gets as long as one nearby that runs the same way
+- "Start over" asks first
+- To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-26 (2026-12-30)
 - See who reacted: point at the reactions on a post or comment and a small box lists the names under each one. On a phone, hold a reaction. With a keyboard, tab to it
 - Anyone who can see the post can see the names. People you've blocked, or who have blocked you, are only "and others"

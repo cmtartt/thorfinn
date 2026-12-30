@@ -1,9 +1,10 @@
 // The geometry behind the Norse site's bindrune maker. No database.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileName, read, write } from '../../packs/norse/bindrune/file.ts';
 import { runes } from '../../packs/norse/bindrune/runes.ts';
 import {
-  addRune, boundsOf, fileOf, hit, isWhole, merged, middleOf, mirrored, moved, pathOf, pullOff, putBack, shapes, snap, strokesOf, turned, turnTo, viewOf, whole, type Piece, type Point,
+  addRune, boundsOf, cornersOf, fileOf, hit, isWhole, merged, middleOf, mirrored, moved, pathOf, pullOff, putBack, shapes, sized, sizeTo, snap, strokesOf, turned, turnTo, viewOf, whole, type Piece, type Point,
 } from '../../packs/norse/bindrune/shapes.ts';
 
 const REACH = 7;
@@ -133,4 +134,77 @@ test('the view holds still until something is put outside it, and new runes land
   const out = viewOf([...pieces, whole('isa', 9, 100, -40)]);
   assert.ok(out.y <= -70 && out.w === out.h);
   assert.ok(boundsOf(pieces)!.w < 200);
+});
+
+test('resizing keeps the proportions, scales the lines, and leaves the opposite corner where it is', () => {
+  const p = turned(mirrored(whole('ansuz', 1, 80, 90)), 20);
+  const [a, , c] = cornersOf(p) as [Point, Point, Point];
+  const big = sized(p, 2, a);
+  near(cornersOf(big)[0]!, a);
+  near(cornersOf(big)[2]!, [a[0] + (c[0] - a[0]) * 2, a[1] + (c[1] - a[1]) * 2]);
+  strokesOf(sized(big, 1, a)).flat().forEach((q, i) => near(q, strokesOf(p).flat()[i]!));
+  near(middleOf(sized(p, 3)), middleOf(p));
+  const stave = whole('isa', 1, 100, 100);
+  const box = boundsOf([sized(stave, 2)])!;
+  assert.deepEqual([box.w, box.h], [8, 120], 'twice as long and twice as thick');
+  assert.equal(sized(stave, 100).scale, 4);
+  assert.equal(sized(stave, -1).scale, 0.25);
+});
+
+test('resizing stops lightly at the original size, and at the length of a stroke that runs the same way', () => {
+  const p = sized(whole('isa', 1, 100, 100), 1.4), top: Point = [100, 58];
+  assert.equal(sizeTo(p, 1.03, top, [], REACH).piece.scale, 1);
+  assert.equal(sizeTo(p, 1.2, top, [], REACH).piece.scale, 1.2);
+  const long = strokesOf(sized(whole('isa', 2, 110, 100), 1.7));
+  const { piece, marks } = sizeTo(p, 1.68, top, long, REACH);
+  assert.ok(Math.abs(piece.scale - 1.7) < 1e-9);
+  assert.equal(marks.length, 2);
+  near(cornersOf(piece)[0]!, top);
+  assert.equal(sizeTo(p, 1.68, top, long.map(([a, b]) => [[a[0] + 90, a[1]], [b[0] + 90, b[1]]] as const), REACH).piece.scale, 1.68, 'too far away');
+  assert.equal(sizeTo(p, 1.68, top, strokesOf(turned(whole('isa', 2, 110, 100), 45)), REACH).piece.scale, 1.68, 'another direction');
+});
+
+test('a thick stave and a thin one on the same line both keep their thickness', () => {
+  const thin = whole('isa', 1, 100, 100), thick = sized(whole('isa', 2, 100, 40), 2);
+  const file = fileOf([thin, thick])!;
+  assert.equal(file.d.match(/M/g)!.length, 2);
+  assert.equal(fileOf([thick, moved(thick, [0, 10])])!.d.match(/M/g)!.length, 1, 'the same thickness still becomes one');
+});
+
+test('a thick stroke can be touched anywhere on it', () => {
+  const thick = sized(whole('isa', 1, 100, 100), 4);
+  assert.equal(hit([thick], [107, 100], 3)?.id, 1);
+  assert.equal(hit([thick], [109, 100], 3), null);
+});
+
+test('a saved bindrune opens exactly as it was, with ids of its own, and can still be put back together', () => {
+  let pieces = [sized(turned(whole('ansuz', 4, 60.123, 60), 33.3), 1.7), mirrored(whole('tiwaz', 9, 150, 60))];
+  pieces = pullOff(pieces, 4, 1, 12).map((p) => (p.id === 12 ? moved(p, [30, 2.5]) : p));
+  let id = 100;
+  const back = read(write(pieces), () => ++id) as Piece[];
+  assert.equal(pathOf(back), pathOf(pieces));
+  assert.deepEqual(back.map(({ id: _, from: __, ...rest }) => rest), pieces.map(({ id: _, from: __, ...rest }) => rest));
+  assert.deepEqual(back.map((p) => p.id), [101, 102, 103]);
+  assert.deepEqual(back.map((p) => p.from), [101, 101, 103], 'strokes of one rune still belong together');
+  assert.ok(isWhole(putBack(back, 102).find((p) => p.id === 102)!));
+});
+
+test('a file that is damaged, or something else, is turned away', () => {
+  const good = JSON.parse(write([whole('ansuz', 1, 60, 60)]));
+  const open = (file: unknown) => read(typeof file === 'string' ? file : JSON.stringify(file), () => 1);
+  const withPiece = (change: object) => ({ ...good, pieces: [{ ...good.pieces[0], ...change }] });
+  assert.ok(Array.isArray(open(good)));
+  assert.equal(open({ ...good, version: 2 }), 'newer');
+  for (const bad of ['', '{', 'null', '[]', '<svg/>', write([whole('ansuz', 1)]).slice(0, 90), {}, { ...good, format: 'other' }, { ...good, version: 'x' }, { ...good, pieces: [] }, { ...good, pieces: [null] }, { ...good, pieces: 'x' },
+    ...[{ rune: 'nope' }, { rune: 'constructor' }, { rune: '__proto__' }, { strokes: [] }, { strokes: [7] }, { strokes: [0, 0] }, { strokes: ['0'] }, { x: null }, { y: 1e9 }, { angle: '3' }, { size: 0 }, { size: 99 }, { mirrored: 1 }, { group: 'a' }].map(withPiece)]) {
+    assert.equal(open(bad), 'bad', JSON.stringify(bad));
+  }
+});
+
+test('names become file names that work everywhere', () => {
+  assert.equal(fileName('  Vegvísir ᚠ '), 'Vegvísir ᚠ');
+  assert.equal(fileName('wolf.rune'), 'wolf');
+  assert.equal(fileName('../a/b:c?'), 'a b c');
+  assert.equal(fileName(' .. '), 'bindrune');
+  assert.equal(fileName('ᚠ'.repeat(200)).length, 80);
 });
