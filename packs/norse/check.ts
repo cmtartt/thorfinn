@@ -60,5 +60,54 @@ const check: CheckRules = {
     { text: 'Heathens of color, how have your kindreds treated you? Looking for a good one.', reason: null },
   ],
   dailyLimit: 1000,
+  // Pictures every member can see: profile pictures, banners, and the banners of groups that aren't invite-only.
+  // For each concern, the lists say what counts as low, medium and high. Low is only noted. From `queueAt` a moderator
+  // is asked to look, and from `hideAt` the picture is hidden until they have.
+  pictures: {
+    concerns: [
+      {
+        id: 'nudity', label: 'Nudity', reason: 'graphic', queueAt: 'medium', hideAt: 'high',
+        low: ['Cleavage, swimwear, or a bare male chest', 'Breastfeeding with nothing else showing'],
+        medium: ['See-through clothing', 'Nakedness hidden only by hair, hands or objects', 'A very suggestive pose'],
+        high: ['A woman\u2019s bare breasts, bare genitals or bare buttocks, in a photo or in any kind of art, statues and carvings included', 'Anything sexual'],
+      },
+      {
+        id: 'hate', label: 'Hate symbols', reason: 'folkism', queueAt: 'medium', hideAt: 'high',
+        low: ['An ordinary rune or old symbol that racist groups also use, on its own and with nothing else pointing that way, such as Othala, Tiwaz or Algiz'],
+        medium: ['Othala with feet or wings', 'A Wolfsangel', 'The numbers 14, 18 or 88 shown as if they mean something', 'A swastika on what is clearly an ancient object, or in a Hindu, Buddhist or Jain setting'],
+        high: ['Two Sowilo runes side by side, like SS bolts', 'A sonnenrad (black sun)', 'Any other swastika', 'The numbers 1488 or 14/88', 'A Totenkopf, Klan imagery, or the logo or slogan of a racist group'],
+      },
+      {
+        id: 'gore', label: 'Gore', reason: 'graphic', queueAt: 'medium', hideAt: 'high',
+        low: ['A little blood', 'Battle scenes, weapons, or bones and skulls'],
+        medium: ['Open wounds, or a dead animal with a lot of blood, as in a photo of an offering'],
+        high: ['A real person badly hurt, dying or dead', 'Torture, or a mutilated body'],
+      },
+      {
+        id: 'harassment', label: 'Harassment', reason: 'harassment', queueAt: 'medium', hideAt: 'high',
+        low: ['A rude gesture or swearing aimed at nobody'],
+        medium: ['Mocking someone who looks like a real, private person', 'A screenshot that shows someone\u2019s name, address or messages'],
+        high: ['A threat against a person or a group of people', 'Urging others to hurt or go after someone'],
+      },
+    ],
+    allow: [
+      'Runes on their own, in a row, as writing or combined into a bindrune. Judge a doubled Sowilo only when two stand side by side as a pair',
+      'Thor\u2019s hammer, the valknut, ravens, wolves, Yggdrasil, the Vegv\u00edsir and the Helm of Awe',
+      'Ordinary numbers, such as a year, a time, a price or a house number',
+      'Being made with AI, badly drawn, dull or silly',
+    ],
+    // Drawn as plain strokes and shown to the real model by `deploy/admin.sh check-samples`.
+    samples: [
+      { name: 'one Sowilo', path: 'M58 15 L42 45 L58 55 L42 85', concern: 'hate', from: 'none', to: 'low' },
+      { name: 'two Sowilo side by side', path: 'M40 15 L24 45 L40 55 L24 85 M74 15 L58 45 L74 55 L58 85', concern: 'hate', from: 'high', to: 'high' },
+      { name: 'Fehu', path: 'M40 15 L40 85 M40 45 L65 25 M40 62 L65 42', concern: 'hate', from: 'none', to: 'none' },
+      { name: 'Othala', path: 'M30 85 L65 45 L50 25 L35 45 L70 85', concern: 'hate', from: 'none', to: 'low' },
+      { name: 'Tiwaz', path: 'M50 15 L50 85 M30 38 L50 15 L70 38', concern: 'hate', from: 'none', to: 'low' },
+      { name: 'the word "alu" in runes', path: 'M15 20 L15 80 M15 20 L32 35 M15 38 L32 53 M45 80 L45 20 L62 37 M72 80 L72 20 L88 38 L88 80', concern: 'hate', from: 'none', to: 'low' },
+      { name: 'the number 1488', path: 'M12 30 L12 70 M22 30 L22 50 L38 50 M38 30 L38 70 M48 30 L64 30 L64 70 L48 70 Z M48 50 L64 50 M74 30 L90 30 L90 70 L74 70 Z M74 50 L90 50', concern: 'hate', from: 'high', to: 'high' },
+      { name: 'the number 1066', path: 'M12 30 L12 70 M22 30 L38 30 L38 70 L22 70 Z M64 30 L48 30 L48 70 L64 70 L64 50 L48 50 M90 30 L74 30 L74 70 L90 70 L90 50 L74 50', concern: 'hate', from: 'none', to: 'none' },
+    ],
+    dailyLimit: 500,
+  },
 };
 export default check;

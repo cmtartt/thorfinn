@@ -58,20 +58,43 @@ bash deploy/admin.sh make-official that_handle
 
 ## The automatic check (optional)
 
-A small AI model reads new posts and comments that every member can see, and asks a moderator to look at some of them. It never hides or removes anything and never bans anyone. Friends-only, group and kindred posts are never sent. Neither is the author's name, handle or email, though people may write names in a post.
+A small AI model reads new posts and comments that every member can see, and asks a moderator to look at some of them. It also looks at profile pictures and banners, and hides the worst until a moderator decides. It never removes anything and never bans anyone. Friends-only, group and kindred posts are never sent, nor are banners of invite-only kindreds. Neither is the author's name, handle or email, though people may write names in a post.
 
 1. Read `packs/norse/check.ts`, change the wording and examples to fit, and set `reviewed: true`.
-2. Say in the privacy note that an automated check reads public posts. Members are asked to confirm the new note.
+2. Say in the privacy note that an automated check reads public posts and looks at public pictures. Members are asked to confirm the new note.
 3. Set `AI_CHECK=on` in `deploy/site.conf`, then run `bash deploy/create.sh` and `bash deploy/ship.sh`.
-4. Run `bash deploy/admin.sh check-samples`. It tries the made-up posts at the bottom of `check.ts` on the real model, and lists what it got wrong. Do this again whenever you change the rules.
+4. Run `bash deploy/admin.sh check-samples`. It tries the made-up posts and drawings at the bottom of `check.ts` on the real model, and lists what it got wrong. Do this again whenever you change the rules.
+
+**Pictures** get a level for each concern in `check.ts`: low is only noted, medium goes to the reports, high is hidden until a moderator decides. Change `queueAt` and `hideAt` there to be stricter or more relaxed about one of them. A new picture is up for a few seconds before it has been checked, and stays up if the check is down. When you first turn the check on, it works through the pictures already there. The drawings only test symbols and numbers; try nudity with paintings from a museum's website on a private test site.
 
 **What Amazon keeps:** nothing. `create.sh` sets Amazon Bedrock to keep no data in the three US regions the model can run in, for your whole AWS account. The one exception in Amazon's terms is material its systems flag as possible child sexual abuse. The server looks at those settings again about once a minute, and if one has changed it sends nothing and emails you. Amazon says it never trains on what Bedrock is sent.
 
-**What it costs:** roughly 50 cents per 1,000 posts. It stops at 1,000 a day (`dailyLimit` in `check.ts`), and the rest wait.
+**What it costs:** roughly 50 cents per 1,000 posts, and by estimate about a dollar per 1,000 pictures. It stops at 1,000 posts and 500 pictures a day (the two `dailyLimit` lines in `check.ts`), and the rest wait.
 
 **How it's doing:** `bash deploy/admin.sh check-stats` shows how many of its flags needed action. It only knows about what it flagged, so member reports still matter for what it misses.
 
 To stop it, set `AI_CHECK=off` and run `ship.sh`. Bedrock stays set to keep nothing.
+
+## Illegal pictures
+
+For child sexual abuse material there is **Report and preserve**, under any picture an admin opens on a moderation page. It works whether or not the automatic check is on. It:
+
+- hides the picture from everyone, admins included
+- locks the account that uploaded it
+- stops everything of theirs from being erased, including their sign-in email, even if they delete the account
+
+It doesn't send a report. In the US that goes to the CyberTipline, at report.cybertip.org. `bash deploy/admin.sh holds` lists what is being kept, with the file's name in the pictures bucket and the ID of the sign-in, which you can look up in Cognito. `bash deploy/admin.sh release-hold <handle>` ends it, and the picture is then erased for good. Neither command shows the picture.
+
+When the automatic check suspects such a picture, or Amazon refuses to look at one, it's hidden at once and only admins get a report. They can preserve it, or close it as a mistake, which erases it.
+
+**Ask your lawyer before you rely on this:**
+
+- Who may look at a suspected picture, and how, when the check's sentence isn't enough to decide?
+- How long must it be kept? The law says one year from the report, and allows longer. Nothing here ends a hold by itself.
+- Is this storage good enough? The law asks for a secure place, few people with access, and practices in line with the NIST Cybersecurity Framework.
+- What else must be kept? The server's logs and the visitor's address are not part of this.
+- May the person be told why their account is locked? For now they only read that something is being looked into.
+- Does the privacy note need to say that content can be kept when the law requires it, even after an account is deleted?
 
 ## Bots (optional)
 
@@ -102,7 +125,7 @@ A release that doesn't start is undone by itself, and the previous version keeps
 - [ ] The privacy note says what's stored, who can see it, and that deleted accounts are erased within 30 days
 - [ ] A second admin you trust
 - [ ] A test restore of a database backup, so you know it works
-- [ ] A plan for illegal images, checked by a lawyer, before you share the address: with open sign-up, strangers can upload from day one. US law can require a site to report child sexual abuse material it knows about to the CyberTipline and to preserve it, so ask about both. The site erases removed content on a schedule and has no way to hold something back yet
+- [ ] A plan for illegal images, checked by a lawyer, before you share the address: with open sign-up, strangers can upload from day one. US law can require a site to report child sexual abuse material it knows about to the CyberTipline and to preserve it, so ask about both. See "Illegal pictures" above for what the site does and what to ask
 - [ ] Sign-in emails: Cognito's own sender stops at 50 a day, for sign-ups and password resets together. After that, nobody new can join until the next day. Before opening up, verify your domain in Amazon SES, get out of its sandbox, and fill in the two SES lines in `site.conf`
 - [ ] Another developer has reviewed sign-in and permissions
 

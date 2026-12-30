@@ -24,18 +24,23 @@ export interface Profile extends Person {
   relationship: null | { following: boolean; followsYou: boolean; muted: boolean; friendship: 'none' | 'friends' | 'request_sent' | 'request_received' };
 }
 export type Role = Me['role'];
-export type Target = 'user' | 'group' | 'post' | 'comment';
+export type Target = 'user' | 'group' | 'post' | 'comment' | 'picture';
 /** Someone named on a staff page. Banned and deleted people have no profile to open. */
 export interface Named extends Person { hasProfile: boolean }
 export interface StaffPerson extends Person { role: Role; banned: boolean }
 export interface StaffProfile extends StaffPerson, Named {
-  bio: string; bannerId: string | null; joinedAt: string; reports: { open: number; actioned: number } | null;
+  bio: string; bannerId: string | null; joinedAt: string; reports: { open: number; actioned: number } | null; preservedAt: string | null;
   bans: { reason: string; internalNote: string; at: string; by: string | null; byId: string; byHasProfile: boolean; liftedAt: string | null }[];
 }
-export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string | null; createdAt: string; about: Named | null; times: number }
+export interface ReportSummary { id: string; status: 'open' | 'actioned' | 'dismissed'; reason: string; targetType: Target; targetId: string | null; createdAt: string; about: Named | null; times: number; /** Suspected child sexual abuse material. Only admins get these. */ sealed: boolean }
 export interface Report extends ReportSummary {
-  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Named | null; stillThere: boolean; hasBanner: boolean;
+  note: string; content: Record<string, unknown>; handledAt: string | null; reporter: Named | null; stillThere: boolean; hasBanner: boolean; hidden: boolean;
   aboutStanding: { role: Role; banned: boolean; deleted: boolean } | null; others: { id: string; reason: string; note: string; createdAt: string; reporter: Named | null }[];
+}
+/** What the automatic check made of a picture. For staff only. */
+export interface PictureCheck {
+  hidden: boolean;
+  check: { at: string; did: 'nothing' | 'queued' | 'hidden' | 'sealed'; wrong: boolean; concerns: { id: string; label: string; level: 'none' | 'low' | 'medium' | 'high'; saw: string }[] } | null;
 }
 export interface LogEntry { id: string; actorId: string; actorHandle: string | null; actorHasProfile: boolean; action: string; targetType: string; targetId: string | null; targetHandle: string | null; targetHasProfile: boolean; reason: string; at: string }
 export interface SiteInvite { id: string; status: 'open' | 'used' | 'expired' | 'revoked'; createdAt: string; expiresAt: string; createdBy: string | null; usedBy: string | null }

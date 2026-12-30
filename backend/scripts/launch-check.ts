@@ -29,6 +29,7 @@ export async function launchProblems(pack: ReturnType<typeof loadPack>, packFold
   // The note has to be true, and nobody should be judged by rules no person has approved.
   if (check) {
     if (!/\bautomat(ic|ed|ically)\b/i.test(pack.content.privacyNote)) problems.push("content.privacyNote doesn't mention the automatic check, which is on");
+    else if (!/\b(picture|photo|image)s?\b/i.test(pack.content.privacyNote)) problems.push("content.privacyNote doesn't say that the automatic check looks at pictures too");
     if (!check.reviewed) problems.push('check.ts has not been approved: read it, edit it, then set reviewed to true');
   }
   return problems;

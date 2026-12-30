@@ -15,7 +15,7 @@ const log = (q: pg.PoolClient, actor: string, action: string, target: string, re
  * Locks both people's rows and re-reads their roles, so a decision never rests on
  * a role that changed a moment ago. Moderators act on members; admins on anyone.
  */
-async function authorize(q: pg.PoolClient, actorId: string, targetId: string): Promise<{ role: Role }> {
+export async function authorize(q: pg.PoolClient, actorId: string, targetId: string): Promise<{ role: Role }> {
   if (actorId === targetId) throw new ApiError(400, 'cannot_target_self');
   await lockAdmins(q);
   const { rows } = await q.query<{ id: string; role: Role; active: boolean; deleted: boolean }>(
@@ -27,6 +27,18 @@ async function authorize(q: pg.PoolClient, actorId: string, targetId: string): P
   if (!target || target.deleted) throw notFound();
   if (target.role !== 'member' && actor.role !== 'admin') throw new ApiError(403, 'admins_only');
   return target;
+}
+
+/** Locks someone out of the site. False if they already were. Call `authorize` first. */
+export async function banFromSite(q: pg.PoolClient, actor: string, target: string, reason: string, note = ''): Promise<boolean> {
+  if (await isLastAdmin(q, target)) throw new ApiError(409, 'last_admin');
+  // Close a ban that has run out, so it doesn't stand in the way of a new one.
+  await q.query('update bans set lifted_at = expires_at where user_id = $1 and group_id is null and lifted_at is null and expires_at <= now()', [target]);
+  const { rowCount } = await q.query(
+    `insert into bans (user_id, reason, internal_note, issued_by) values ($1, $2, $3, $4)
+     on conflict (user_id) where group_id is null and lifted_at is null do nothing`, [target, reason, note, actor]);
+  await dropTokens(q, target); // lifting the ban doesn't bring them back
+  return rowCount === 1;
 }
 
 export function moderation({ db }: Deps): Router {
@@ -44,15 +56,7 @@ export function moderation({ db }: Deps): Router {
     const target = await idParam(db, req, 'user');
     await tx(db, async (q) => {
       await authorize(q, actor, target);
-      if (await isLastAdmin(q, target)) throw new ApiError(409, 'last_admin');
-      // Close a ban that has run out, so it doesn't stand in the way of a new one.
-      await q.query('update bans set lifted_at = expires_at where user_id = $1 and group_id is null and lifted_at is null and expires_at <= now()', [target]);
-      const { rowCount } = await q.query(
-        `insert into bans (user_id, reason, internal_note, issued_by) values ($1, $2, $3, $4)
-         on conflict (user_id) where group_id is null and lifted_at is null do nothing`,
-        [target, input.reason, input.internalNote, actor]);
-      if (!rowCount) throw new ApiError(409, 'already_banned');
-      await dropTokens(q, target); // lifting the ban doesn't bring them back
+      if (!(await banFromSite(q, actor, target, input.reason, input.internalNote))) throw new ApiError(409, 'already_banned');
       await log(q, actor, 'site_ban', target, input.reason);
     });
     res.status(204).end();
@@ -63,6 +67,7 @@ export function moderation({ db }: Deps): Router {
     const target = await idParam(db, req, 'user');
     await tx(db, async (q) => {
       await authorize(q, actor, target);
+      if ((await q.query('select 1 from users where id = $1 and preserved_at is not null', [target])).rowCount) throw new ApiError(409, 'account_preserved');
       const { rowCount } = await q.query(
         'update bans set lifted_at = now(), lifted_by = $2 where user_id = $1 and group_id is null and lifted_at is null', [target, actor]);
       if (!rowCount) throw new ApiError(409, 'not_banned');
@@ -88,18 +93,19 @@ export function moderation({ db }: Deps): Router {
     res.json(page(rows, listed));
   });
   router.get('/mod/users/:id', async (req, res) => {
-    const me = viewerOf(res).id;
+    const { id: me, role } = viewerOf(res);
     const id = await idParam(db, req, 'user');
-    const { rows } = await db.query(`select ${personColumns('u')}, u.role, u.bio, ${pictureId('u.banner_id')} as banner, u.created_at, ${banned} as banned, ${profileColumn('$2', 'u')} from users u where u.id = $1 and u.deleted_at is null`, [id, me]);
+    const { rows } = await db.query(`select ${personColumns('u')}, u.role, u.bio, u.preserved_at, ${pictureId('u.banner_id')} as banner, u.created_at, ${banned} as banned, ${profileColumn('$2', 'u')} from users u where u.id = $1 and u.deleted_at is null`, [id, me]);
     if (!rows[0]) throw notFound();
     const bans = await db.query(
       `select b.reason, b.internal_note, b.created_at, b.lifted_at, i.handle as by, i.public_id as by_id, ${profileColumn('$2', 'i', 'by_')} from bans b join users i on i.id = b.issued_by
        where b.user_id = $1 and b.group_id is null order by b.created_at desc limit 50`, [id, me]);
     const reports = await db.query(
-      `select count(*) filter (where status = 'open')::int as open, count(*) filter (where status = 'actioned')::int as actioned from reports where about_user_id = $1`, [id]);
+      `select count(*) filter (where status = 'open')::int as open, count(*) filter (where status = 'actioned')::int as actioned from reports where about_user_id = $1 and (not admins_only or $2 = 'admin')`, [id, role]);
     res.json({
       ...listed(rows[0]), ...staffPerson(rows[0]), bio: rows[0].bio, bannerId: rows[0].banner, joinedAt: rows[0].created_at,
       bans: bans.rows.map((b) => ({ reason: b.reason, internalNote: b.internal_note, at: b.created_at, by: b.by, byId: b.by_id, byHasProfile: b.by_has_profile, liftedAt: b.lifted_at })),
+      preservedAt: role === 'admin' ? rows[0].preserved_at : null,
       reports: id === me ? null : reports.rows[0], // nobody learns of reports about themselves
     });
   });

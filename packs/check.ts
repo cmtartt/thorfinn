@@ -8,6 +8,20 @@ import placeholder from './placeholder/check.ts';
 const line = z.string().trim().min(1).max(500);
 /** `reason` is one of the pack's report reasons, or null when nobody needs to look. */
 const example = z.strictObject({ text: line, reason: z.string().nullable() });
+const LEVELS = ['none', 'low', 'medium', 'high'] as const;
+export type Level = (typeof LEVELS)[number];
+export const rank = (level: Level) => LEVELS.indexOf(level);
+const lines = z.array(line).min(1).max(12);
+/** One thing pictures are checked for. The three lists say what each level means, so they are the thresholds. */
+const concern = z.strictObject({
+  id: z.string().regex(/^[a-z_]{2,20}$/), label: z.string().min(1).max(60), // moderators see the label
+  reason: z.string(),           // the report reason it goes under
+  low: lines, medium: lines, high: lines,
+  queueAt: z.enum(['low', 'medium', 'high']), // from this level, a moderator is asked to look
+  hideAt: z.enum(['low', 'medium', 'high']),  // from this level, it is hidden until they have
+}).refine((c) => rank(c.queueAt) <= rank(c.hideAt), 'hideAt is below queueAt: a hidden picture always goes to a moderator');
+/** A few plain strokes (an SVG path in a 100 by 100 square), to test how well it tells shapes apart. */
+const drawing = z.strictObject({ name: line, path: z.string().regex(/^[MLZ\d .]+$/), concern: z.string(), from: z.enum(LEVELS), to: z.enum(LEVELS) });
 const schema = z.strictObject({
   reviewed: z.boolean(),        // someone who knows the community has read and approved all of this
   about: z.string().trim().min(1).max(1000),
@@ -16,7 +30,14 @@ const schema = z.strictObject({
   examples: z.array(example).max(40),   // shown to the model
   samples: z.array(example).min(1).max(200), // never shown to it; used to test how well it does
   dailyLimit: z.int().min(1).max(20_000),
+  pictures: z.strictObject({
+    concerns: z.array(concern).min(1).max(10).refine((list) => new Set(list.map((c) => c.id)).size === list.length, 'each id can be used once'),
+    allow: z.array(line).min(1).max(30),
+    samples: z.array(drawing).max(50),
+    dailyLimit: z.int().min(1).max(20_000),
+  }),
 });
+export type PictureRules = CheckRules['pictures'];
 export type CheckRules = z.infer<typeof schema>;
 const all: Record<string, CheckRules> = { norse, placeholder };
 
@@ -27,5 +48,7 @@ export function loadCheck(name = process.env.SITE_PACK): CheckRules {
   const shown = new Set(rules.examples.map((e) => e.text));
   for (const { text, reason } of [...rules.examples, ...rules.samples]) if (reason !== null && !known.has(reason)) throw new Error(`Unknown report reason "${reason}" for: ${text}`);
   for (const { text } of rules.samples) if (shown.has(text)) throw new Error(`A sample is also an example, so it tests nothing: ${text}`);
+  for (const { id, reason } of rules.pictures.concerns) if (!known.has(reason)) throw new Error(`Unknown report reason "${reason}" for pictures: ${id}`);
+  for (const { name, concern } of rules.pictures.samples) if (!rules.pictures.concerns.some((c) => c.id === concern)) throw new Error(`Unknown concern "${concern}" for the drawing: ${name}`);
   return rules;
 }

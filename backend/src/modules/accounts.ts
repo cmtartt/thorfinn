@@ -147,6 +147,14 @@ export async function deleteAccount({ db }: Pick<Deps, 'db'>, id: string): Promi
            order by role = 'moderator' desc, created_at, user_id limit 1)`, [group_id]);
       if (!rowCount) await closeGroup(q, group_id);
     }
+    // Being kept as evidence: it disappears from the site like any other, and the rest stays as it is.
+    const kept = (await q.query<{ kept: boolean }>('select is_preserved($1) as kept', [id])).rows[0]!.kept;
+    if (kept) {
+      await dropTokens(q, id);
+      await q.query('update groups set banner_id = null where banner_id in (select id from media where owner_id = $1)', [id]);
+      await q.query(`update users set deleted_at = now(), role = 'member' where id = $1`, [id]);
+      return;
+    }
     await q.query('delete from friendships where user_low_id = $1 or user_high_id = $1', [id]);
     await q.query('delete from follows where follower_id = $1 or followed_id = $1', [id]);
     await q.query('delete from blocks where blocker_id = $1 or blocked_id = $1', [id]);
@@ -183,7 +191,7 @@ export function accounts({ db, pack }: Deps): Router {
             and can_view_profile($1, f.requested_by)) as friend_requests,
          (select count(*)::int from group_invites i where i.user_id = $1 and can_view_group($1, i.group_id)) as group_invites,
          case when $2 = 'member' then 0 else (select count(distinct (r.target_type, r.target_id))::int from reports r
-            where r.status = 'open' and r.about_user_id is distinct from $1) end as reports
+            where r.status = 'open' and r.about_user_id is distinct from $1 and (not r.admins_only or $2 = 'admin')) end as reports
        from users u where u.id = $1`, [id, role]);
     const u = rows[0];
     return { ...person(u), bio: u.bio, bannerId: u.banner, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites, reports: u.reports, notifications: await unread(db, viewer, pack) },

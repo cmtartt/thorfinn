@@ -2,11 +2,12 @@ import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { tx } from '../db.ts';
-import { ApiError, idParam, internalId, notFound, page, PAGE_FETCH, parse, publicId, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
+import { ApiError, brokenRule, idParam, internalId, notFound, page, PAGE_FETCH, parse, publicId, rateLimit, readCursor, requireRole, viewerOf, type Deps } from '../http.ts';
 import { writeLog } from '../modlog.ts';
 import { removed, reported as tellStaff, reportsClosed } from '../notify.ts';
 import { personColumns, pictureId, profileColumn, staffPerson } from '../people.ts';
 import { closeGroup } from './groups.ts';
+import { IN_PLACE, settle } from './pictures.ts';
 
 // For each kind of target: who it is about, a copy of what it said, and whether the reporter ($1)
 // may see it. You can only report what you can see, plus anyone you have blocked.
@@ -22,9 +23,6 @@ const targets = {
   comment: `select c.author_id as about, jsonb_build_object('body', c.body, 'postId', public_id_of('post', c.post_id)) as snapshot
             from comments c where c.id = $2 and can_view_comment($1, c.id)`,
 };
-
-/** Which rule something broke, from the site's own list. Left out, the person is told only that it was removed. */
-export const brokenRule = (pack: Deps['pack']) => z.enum(pack.content.reportReasons.map((r) => r.id)).optional();
 
 export function reports({ db, pack, checking }: Deps): Router {
   const router = Router();
@@ -57,11 +55,16 @@ export function reports({ db, pack, checking }: Deps): Router {
   router.use('/mod', requireRole('moderator'));
   // Nobody handles, or is shown, a report about themselves.
   const notMine = 'r.about_user_id is distinct from $1';
+  // Suspected child sexual abuse material is for admins alone.
+  const forRole = (role: string) => `(not r.admins_only or ${role} = 'admin')`;
 
   // So a check that has quietly stopped doesn't look like a quiet day.
   router.get('/mod/checks', async (_req, res) => {
+    // An old picture can be waiting because the check was only just turned on, so for those it's how long since the last one.
     const { rows: [r] } = await db.query<{ waiting: number; stalled: boolean }>(
-      `select count(*)::int as waiting, coalesce(min(created_at) < now() - interval '15 minutes', false) as stalled from checks where state = 'waiting'`);
+      `select t.n + p.n as waiting, coalesce(t.oldest < now() - interval '15 minutes', false) or (coalesce(p.oldest < now() - interval '15 minutes', false)
+                and not exists (select 1 from picture_checks where checked_at > now() - interval '15 minutes')) as stalled
+       from (select count(*)::int as n, min(created_at) as oldest from checks where state = 'waiting') t, (select count(*)::int as n, min(created_at) as oldest from pictures_to_check) p`);
     res.json({ on: checking ?? false, waiting: r!.waiting, stalled: r!.stalled });
   });
 
@@ -75,27 +78,27 @@ export function reports({ db, pack, checking }: Deps): Router {
       `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')}, ${profileColumn('$1', 'a', 'about_')},
               (select count(*)::int from reports s where s.target_type = r.target_type and s.target_id = r.target_id and s.status = r.status) as times, r.created_at::text as cursor_at, r.public_id as cursor_id
        from reports r left join users a on a.id = r.about_user_id
-       where r.status = $2 and ${notMine}
+       where r.status = $2 and ${notMine} and ${forRole('$6')}
          and (r.status <> 'open' or not exists (select 1 from reports s where s.status = 'open' and s.target_type = r.target_type
               and s.target_id = r.target_id and (s.created_at, s.id) < (r.created_at, r.id)))
          and (r.created_at, r.public_id) ${compare} ($3::timestamptz, $4::text)
-       order by r.created_at ${order}, r.public_id ${order} limit $5`, [viewerOf(res).id, status, cursor.at, cursor.id, PAGE_FETCH]);
+       order by r.created_at ${order}, r.public_id ${order} limit $5`, [viewerOf(res).id, status, cursor.at, cursor.id, PAGE_FETCH, viewerOf(res).role]);
     res.json(page(rows, (r) => ({ ...summary(r), times: r.times })));
   });
   const summary = (r: Record<string, unknown>) => ({
-    id: r.public_id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target, createdAt: r.created_at,
+    id: r.public_id, status: r.status, reason: r.reason, targetType: r.target_type, targetId: r.target, createdAt: r.created_at, sealed: r.admins_only,
     about: r.about_id ? staffPerson(r, 'about_') : null,
   });
 
   // Opening one shows the content, so it leaves a record.
   router.get('/mod/reports/:id', async (req, res) => {
-    const me = viewerOf(res).id;
+    const { id: me, role } = viewerOf(res);
     const id = await idParam(db, req, 'report');
     const report = await tx(db, async (q) => {
       const { rows } = await q.query(
         `select r.*, public_id_of(r.target_type, r.target_id) as target, ${personColumns('a', 'about_')}, ${profileColumn('$1', 'a', 'about_')}, ${personColumns('p', 'by_')}, ${profileColumn('$1', 'p', 'by_')}
          from reports r left join users a on a.id = r.about_user_id left join users p on p.id = r.reporter_id
-         where r.id = $2 and ${notMine}`, [me, id]);
+         where r.id = $2 and ${notMine} and ${forRole('$3')}`, [me, id, role]);
       const row = rows[0];
       if (!row) throw notFound();
       // One entry an hour is record enough; refreshing the page shouldn't bury the log.
@@ -105,17 +108,18 @@ export function reports({ db, pack, checking }: Deps): Router {
       const others = await q.query(
         `select r.public_id as id, r.reason, r.note, r.created_at, ${personColumns('p', 'by_')}, ${profileColumn('$5', 'p', 'by_')} from reports r left join users p on p.id = r.reporter_id
          where r.target_type = $1 and r.target_id = $2 and r.status = $3 and r.id <> $4 and r.about_user_id is distinct from $5 order by r.created_at limit 50`, [row.target_type, row.target_id, row.status, id, me]);
-      const live = await q.query<{ live: boolean; banner?: boolean }>(
+      const live = await q.query<{ live: boolean; banner?: boolean; hidden?: boolean }>(
         row.target_type === 'user' ? 'select deleted_at is null as live, banner_id is not null as banner from users where id = $1'
           : row.target_type === 'group' ? 'select deleted_at is null as live, banner_id is not null as banner from groups where id = $1'
+          : row.target_type === 'picture' ? `select ${IN_PLACE} as live, held = 'hidden' as hidden from media m where id = $1`
           : `select deleted_at is null and removed_at is null as live from ${row.target_type === 'post' ? 'posts' : 'comments'} where id = $1`, [row.target_id]);
       const about = await q.query(
         `select role, deleted_at is not null as deleted, not is_active(id) and deleted_at is null as banned from users where id = $1`, [row.about_user_id]);
-      return { ...row, others: others.rows, live: live.rows[0]?.live ?? false, banner: live.rows[0]?.banner ?? false, standing: about.rows[0] ?? null };
+      return { ...row, others: others.rows, live: live.rows[0]?.live ?? false, banner: live.rows[0]?.banner ?? false, hidden: (live.rows[0]?.live && live.rows[0].hidden) ?? false, standing: about.rows[0] ?? null };
     });
     res.json({
       ...summary(report), note: report.note, content: report.snapshot, handledAt: report.handled_at,
-      stillThere: report.live, hasBanner: report.banner,
+      stillThere: report.live, hasBanner: report.banner, hidden: report.hidden,
       aboutStanding: report.standing && { role: report.standing.role, banned: report.standing.banned, deleted: report.standing.deleted },
       others: report.others.map((o: Record<string, unknown>) => ({ id: o.id, reason: o.reason, note: o.note, createdAt: o.created_at, reporter: o.by_id ? staffPerson(o, 'by_') : null })),
       // Nobody: the automatic check raised it.
@@ -126,13 +130,14 @@ export function reports({ db, pack, checking }: Deps): Router {
   // Closes every open report about the same thing: one decision answers them all.
   router.patch('/mod/reports/:id', async (req, res) => {
     const { status } = parse(z.strictObject({ status: z.enum(['actioned', 'dismissed']) }), req.body);
-    const me = viewerOf(res).id;
+    const { id: me, role } = viewerOf(res);
     const id = await idParam(db, req, 'report');
     await tx(db, async (q) => {
-      const { rows } = await q.query<{ status: string; target_type: string; target_id: string }>(
-        `select r.status, r.target_type, r.target_id from reports r where r.id = $2 and ${notMine} for update`, [me, id]);
+      const { rows } = await q.query<{ status: string; target_type: string; target_id: string; admins_only: boolean }>(
+        `select r.status, r.target_type, r.target_id, r.admins_only from reports r where r.id = $2 and ${notMine} and ${forRole('$3')} for update`, [me, id, role]);
       if (!rows[0]) throw notFound();
       if (rows[0].status !== 'open') throw new ApiError(409, 'already_handled');
+      if (rows[0].target_type === 'picture') await settle(q, rows[0].target_id, rows[0].admins_only, status, me);
       const closed = await q.query<{ id: string }>(
         `update reports set status = $3, handled_by = $4, handled_at = now() where target_type = $1 and target_id = $2 and status = 'open' and about_user_id is distinct from $4 returning id`,
         [rows[0].target_type, rows[0].target_id, status, me]);

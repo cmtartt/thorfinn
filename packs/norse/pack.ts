@@ -46,6 +46,7 @@ const pack: SitePack = {
       { id: 'harassment', label: 'Harassment or threats' },
       { id: 'impersonation', label: 'Impersonation or faked images' },
       { id: 'privacy', label: 'Reveals someone\u2019s private details' },
+      { id: 'graphic', label: 'Nudity, sexual content or gore' },
       { id: 'spam', label: 'Spam or scams' },
       { id: 'other', label: 'Something else' },
     ],
