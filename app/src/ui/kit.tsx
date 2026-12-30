@@ -165,8 +165,12 @@ export const Empty = ({ title, body, children }: { title?: string; body: string;
 export const Rule = () => <View style={{ height: 1, backgroundColor: useColors().border }} />;
 
 /** The site's own logo, once its owner has sourced one. Until then the name stands alone. */
-export const Logo = ({ size }: { size: number }) => pack.art.logo
-  ? <Image source={{ uri: `/art/${pack.art.logo.file}` }} alt={pack.art.logo.alt} resizeMode="contain" style={{ width: size, height: size }} /> : null;
+export function Logo({ size }: { size: number }) {
+  const [missing, setMissing] = useState(false); // licensed art isn't in every copy of the code
+  const logo = pack.art.logo;
+  return logo && !missing
+    ? <Image source={{ uri: `/${logo.file}` }} alt={logo.alt} onError={() => setMissing(true)} resizeMode="contain" style={{ width: size, height: size }} /> : null;
+}
 
 /** A scrolling screen with a readable column. */
 export function Screen({ children, narrow }: { children: ReactNode; narrow?: boolean }) {
@@ -178,7 +182,7 @@ export function Screen({ children, narrow }: { children: ReactNode; narrow?: boo
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const c = useColors();
   const radius = useRadius();
   const box = useRef<ComponentRef<typeof View>>(null);
@@ -209,7 +213,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <View style={{ flex: 1, justifyContent: 'center', padding: space.l }}>
         <Pressable aria-hidden tabIndex={-1} onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'black', opacity: 0.5 }} />
         <View ref={box} {...(Platform.OS === 'web' ? { tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': title } as object : {})}
-          style={{ width: '100%', maxWidth: 460, maxHeight: '90%', alignSelf: 'center', backgroundColor: c.background, borderRadius: radius * 2, borderWidth: 1, borderColor: c.border, outlineWidth: 0 } as ViewStyle}>
+          style={{ width: '100%', maxWidth: wide ? 920 : 460, maxHeight: '90%', alignSelf: 'center', backgroundColor: c.background, borderRadius: radius * 2, borderWidth: 1, borderColor: c.border, outlineWidth: 0 } as ViewStyle}>
           <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.l }}><Txt kind="heading">{title}</Txt>{children}</ScrollView>
         </View>
       </View>

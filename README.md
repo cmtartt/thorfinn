@@ -63,16 +63,17 @@ Members pick a theme, light or dark, and a text size under Settings. The themes 
 
 ## Update to a newer version
 
-Stop both terminals, replace the project folder with the new one, keeping the same folder name, and then in the project folder:
+Stop both terminals, and then in the project folder:
 
 ```sh
+git pull
 npm install
 docker compose up -d
 export DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres SITE_PACK=norse
 npm run admin -- migrate
 ```
 
-Your test data stays. To start over with fresh test members instead, run `docker compose down -v` first, then follow "Run it" and "See the app".
+Your test data stays, and so do `deploy/site.conf` and anything in `art-private/`. Git doesn't have those, so if you ever start from a fresh folder, copy them over first. To start over with fresh test members instead, run `docker compose down -v` first, then follow "Run it" and "See the app".
 
 ## Where things are
 
@@ -81,9 +82,12 @@ Your test data stays. To start over with fresh test members instead, run `docker
 | `packs/norse/pack.ts` | The Norse site's name, colors, wording, guidelines and settings |
 | `packs/placeholder/pack.ts` | A plain pack; copy it to start a new site, then add it to `packs/index.ts` |
 | `packs/norse/themes/` | The Norse site's colors, fonts and corners, one file per theme |
+| `packs/norse/art/` | Art you may share, sorted by folder. Its README says where files go |
+| `packs/norse/art-private/` | Licensed art, such as Shutterstock. Git ignores it, so **keep your own backup** |
 | `packs/schema.ts` | What a pack may set, and the checks it must pass |
 | `backend/migrations/002_visibility.sql` | **The visibility rule.** Every query for member content must use it |
 | `packs/norse/toys/` | What the floating button opens. `toys` in `pack.ts` decides which are on |
+| `packs/norse/bindrune/` | The bindrune maker's runes, and the geometry that splits, snaps and draws them |
 | `packs/norse/bots/` | Programs the site runs daily through its own API. `bots` in `pack.ts` decides which |
 | `flags` in `pack.ts` | Feature flags: what admins can switch on and off under Moderation. All start off. `flagIsOn` in `backend/src/modules/flags.ts` checks one |
 | `packs/links.ts` | What counts as a web address in a post or comment |
@@ -112,6 +116,10 @@ Your test data stays. To start over with fresh test members instead, run `docker
 11. Anything new that erases or overwrites a member's data must skip accounts where `is_preserved` is true.
 12. Never put real or imitated abuse material in the repo, not even to test with. Plain colors do.
 13. Secrets stay in AWS, never in a pack, a script or `site.conf`.
+
+## License
+
+The code is under the [MIT license](LICENSE). Art and media are not: each piece keeps the license in its credit, in the site pack or [CREDITS.md](CREDITS.md).
 
 ## Putting it on AWS
 

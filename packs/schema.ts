@@ -63,7 +63,8 @@ export const lookSchema = z.strictObject({
 
 /** A graphic made by a person, with its credit. Test art is allowed while building, never at launch. */
 const art = z.strictObject({
-  file: z.string().regex(/^[\w-]+\.(svg|png|webp|jpg|ico)$/), // in the pack's art/ folder
+  // In the pack's art/ folder, or art-private/ for licensed art that must stay out of a public repo.
+  file: z.string().regex(/^art(-private)?\/(logo|banners|themes|toys|video|audio|misc)\/[\w-]+\.(svg|png|webp|jpe?g|ico)$/, 'use a path such as art/banners/name.webp'),
   alt: z.string().min(1).max(200),
   madeBy: z.string().min(1), source: z.string().min(1), license: z.string().min(1),
   humanMade: z.literal(true),
@@ -97,8 +98,8 @@ export const sitePackSchema = z.strictObject({
   }).refine((r) => !r.icon !== !r.emoji, 'needs an icon or an emoji, not both')).max(8)
     .refine((list) => new Set(list.map((r) => r.id)).size === list.length, 'each id can be used once'),
   // Small extras behind a floating button, in the order shown. With none, there is no button. Each id must match a
-  // screen in the pack's own toys/index.ts.
-  toys: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,20}$/), label: word, icon: z.string().regex(/^[a-z0-9-]+$/) })).max(8)
+  // screen in the pack's own toys/index.ts. A `wide` one gets more room on big screens.
+  toys: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,20}$/), label: word, icon: z.string().regex(/^[a-z0-9-]+$/), wide: z.boolean().optional() })).max(8)
     .refine((list) => new Set(list.map((x) => x.id)).size === list.length, 'each id can be used once'),
   // Programs in the pack's bots/ folder that the server runs once a day, each as the bot account with that handle.
   // Nothing runs until an admin creates that account under Settings. With a flag, that must be on too.
