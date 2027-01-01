@@ -9,6 +9,9 @@ import { personColumns, pictureId, profileColumn, staffPerson } from '../people.
 import { closeGroup } from './groups.ts';
 import { IN_PLACE, settle } from './pictures.ts';
 
+const AROUND = 5;
+const SAME_CHAT = (x: string) => `least(${x}.sender_id, ${x}.recipient_id) = least(m.sender_id, m.recipient_id) and greatest(${x}.sender_id, ${x}.recipient_id) = greatest(m.sender_id, m.recipient_id) and ${x}.deleted_at is null`;
+
 // For each kind of target: who it is about, a copy of what it said, and whether the reporter ($1)
 // may see it. You can only report what you can see, plus anyone you have blocked.
 const targets = {
@@ -22,12 +25,19 @@ const targets = {
          from posts p where p.id = $2 and can_view_post($1, p.id)`,
   comment: `select c.author_id as about, jsonb_build_object('body', c.body, 'postId', public_id_of('post', c.post_id)) as snapshot
             from comments c where c.id = $2 and can_view_comment($1, c.id)`,
+  // Only whoever received it can report a message. Moderators get it with up to five messages on either side, and
+  // nothing more of the conversation.
+  message: `select m.sender_id as about, jsonb_build_object('body', m.body, 'around', (
+              select jsonb_agg(jsonb_build_object('body', x.body, 'at', x.created_at, 'byReporter', x.sender_id = $1, 'reported', x.id = m.id) order by x.created_at, x.public_id) from (
+                (select * from messages b where ${SAME_CHAT('b')} and (b.created_at, b.public_id) <= (m.created_at, m.public_id) order by b.created_at desc, b.public_id desc limit ${AROUND + 1})
+                union all (select * from messages a where ${SAME_CHAT('a')} and (a.created_at, a.public_id) > (m.created_at, m.public_id) order by a.created_at, a.public_id limit ${AROUND})) x)) as snapshot
+            from messages m where m.id = $2 and m.recipient_id = $1 and can_view_message($1, m.id)`,
 };
 
 export function reports({ db, pack, checking }: Deps): Router {
   const router = Router();
   const input = z.strictObject({
-    targetType: z.enum(['user', 'group', 'post', 'comment']),
+    targetType: z.enum(['user', 'group', 'post', 'comment', 'message']),
     targetId: publicId,
     reason: z.enum(pack.content.reportReasons.map((r) => r.id)),
     note: z.string().trim().max(2000).default(''),
@@ -112,6 +122,7 @@ export function reports({ db, pack, checking }: Deps): Router {
         row.target_type === 'user' ? 'select deleted_at is null as live, banner_id is not null as banner from users where id = $1'
           : row.target_type === 'group' ? 'select deleted_at is null as live, banner_id is not null as banner from groups where id = $1'
           : row.target_type === 'picture' ? `select ${IN_PLACE} as live, held = 'hidden' as hidden from media m where id = $1`
+          : row.target_type === 'message' ? 'select deleted_at is null as live from messages where id = $1'
           : `select deleted_at is null and removed_at is null as live from ${row.target_type === 'post' ? 'posts' : 'comments'} where id = $1`, [row.target_id]);
       const about = await q.query(
         `select role, deleted_at is not null as deleted, not is_active(id) and deleted_at is null as banned from users where id = $1`, [row.about_user_id]);

@@ -88,6 +88,27 @@ test('silence where a signal would give something away', async () => {
   assert.equal(a.closed, 0, 'and it does not disconnect them');
 });
 
+test('messages: both people hear, a reader\u2019s own devices hear, and nobody learns they were read', async () => {
+  const [a, b, c] = [await t.join(), await t.join(), await t.join()];
+  await t.befriend(a, b);
+  const [la, lb, lc] = [await listen(a), await listen(b), await listen(c)];
+  lc.take();
+  assert.deepEqual(await hears(lb, () => t.call(a, 'POST', `/conversations/${b.id}`, { body: 'hi' })), ['chat']);
+  assert.deepEqual(la.take().at(-1), 'chat', 'for the sender\u2019s other devices');
+  const id = (await t.call(b, 'GET', `/conversations/${a.id}`)).body.items[0].id;
+  assert.deepEqual(await hears(lb, () => t.call(b, 'POST', `/conversations/${a.id}/read`, { upTo: id })), ['chat']);
+  assert.deepEqual(la.take(), []);
+  assert.deepEqual(await hears(lb, () => t.call(a, 'DELETE', `/messages/${id}`)), ['chat']);
+  // A message and a reaction at the same moment are two different things to look at.
+  const p = await t.post(b, 'everyone');
+  const both = await hears(lb, async () => { for (let i = 0; i < 2; i++) await Promise.all([t.call(a, 'POST', `/conversations/${b.id}`, { body: 'x' }), t.call(c, i ? 'DELETE' : 'PUT', `/posts/${p}/reaction`, i ? undefined : { reaction: like })]); });
+  assert.ok(both.includes('chat') && both.includes('news'), both.join());
+  await t.call(b, 'PUT', `/users/${a.id}/block`);
+  const own = await t.db.query('select public_id from messages where sender_id = $1 and deleted_at is null limit 1', [a.uid]);
+  assert.deepEqual(await hears(lb, () => t.call(a, 'DELETE', `/messages/${own.rows[0].public_id}`)), [], 'nothing across a block');
+  assert.deepEqual(lc.take(), [], 'and nobody else hears a thing');
+});
+
 test('a busy moment is a few signals, not a flood', async () => {
   const author = await t.join();
   const line = await listen(author);

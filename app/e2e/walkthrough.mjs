@@ -894,6 +894,92 @@ await step('live: the bell and an open list notice things by themselves, a secon
   await call('rowan', 'PUT', `/mod/users/${id}/ban`, { reason: 'Test live ban' });
   for (const p of [desk, phone]) await text(p, 'Test live ban').waitFor({ timeout: 3000 });
 });
+await step('messages: write to a friend, live on both sides, delete for both, and report with what was around it', async () => {
+  for (const [who, name] of [['signe', 'Signe Test'], ['torvald', 'Torvald Test']]) {
+    await call(who, 'POST', '/signup', { handle: `${who}_test`, displayName: name, confirmsMinimumAge: true, confirmsPrivacy: process.env.PRIVACY });
+  }
+  const [s, v] = await Promise.all(['signe', 'torvald'].map(async (who) => (await call(who, 'GET', '/me')).id));
+  const shot = async (p, name) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+  const desk = await enter('signe', { width: 1200, height: 800 });
+  await link(desk, 'Messages').click();
+  await text(desk, 'No messages yet').waitFor();
+  await text(desk, /aren.t end-to-end encrypted/).waitFor();
+  await call('signe', 'PUT', `/users/${v}/friend`);
+  await call('torvald', 'PUT', `/users/${s}/friend`);
+  const phone = await enter('torvald', { width: 390, height: 844 }, true);
+  await button(desk, 'New message').click();
+  await desk.getByRole('button', { name: /Torvald Test/ }).click();
+  const box = desk.getByLabel('Write to Torvald Test').filter({ visible: true });
+  await box.fill('Test: are you coming on Saturday?');
+  await box.press('Enter');
+  await text(desk, 'Test: are you coming on Saturday?').waitFor();
+  assert.equal(await box.inputValue(), '');
+  // It shows up on the phone by itself, and opening it clears the count.
+  await phone.getByRole('link', { name: 'Home (1)' }).waitFor({ timeout: 3000 });
+  await phone.getByRole('button', { name: 'Messages (1)' }).click();
+  await phone.getByRole('link', { name: /Signe Test/ }).filter({ visible: true }).waitFor();
+  await shot(phone, 'messages-phone');
+  await phone.getByRole('link', { name: /Signe Test/ }).filter({ visible: true }).click();
+  await text(phone, 'Test: are you coming on Saturday?').waitFor();
+  await phone.getByRole('link', { name: 'Home', exact: true }).waitFor({ timeout: 3000 });
+  const reply = phone.getByLabel('Write to Signe Test').filter({ visible: true });
+  await reply.fill('Test: yes, see www.example.com/map');
+  await button(phone, 'Send').click();
+  await text(desk, 'www.example.com/map').waitFor({ timeout: 3000 });
+  await desk.getByRole('link', { name: 'www.example.com/map' }).filter({ visible: true }).waitFor();
+  assert.equal(await desk.getByRole('link', { name: 'Messages', exact: true }).count(), 1, 'an open conversation counts as read');
+  for (let i = 1; i <= 30; i++) { await call(i % 2 ? 'signe' : 'torvald', 'POST', `/conversations/${i % 2 ? v : s}`, { body: `Test line ${i}` }); }
+  await text(desk, 'Test line 30').waitFor({ timeout: 4000 });
+  const inView = (p, value) => p.getByText(value, { exact: true }).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+  await desk.waitForTimeout(1500);
+  assert.ok(await inView(desk, 'Test line 30'), 'it follows the newest');
+  await shot(desk, 'conversation');
+  await shot(phone, 'conversation-phone');
+  await phone.reload();
+  await text(phone, 'Test line 30').waitFor();
+  await phone.waitForTimeout(500);
+  assert.ok(await inView(phone, 'Test line 30'), 'opens at the end');
+  const top = () => phone.getByText('Test line 12', { exact: true }).evaluate((e) => e.getBoundingClientRect().top);
+  await phone.getByText('Test line 12', { exact: true }).scrollIntoViewIfNeeded();
+  await button(phone, 'Load older messages').scrollIntoViewIfNeeded();
+  await phone.waitForTimeout(200);
+  const was = await top();
+  await button(phone, 'Load older messages').click();
+  await phone.getByText('Test: are you coming on Saturday?').waitFor();
+  await phone.waitForTimeout(300);
+  assert.ok(Math.abs(await top() - was) < 3, 'older ones come in above without moving the page');
+  // Deleting takes it from both, even far up.
+  const more = (p, value) => p.getByText(value, { exact: true }).locator('xpath=ancestor::*[.//*[@aria-label="More actions"]][1]').getByRole('button', { name: 'More actions' }).click();
+  await more(desk, 'Test line 29');
+  await button(desk, 'Delete').click();
+  await button(desk, 'Delete').last().click();
+  for (const p of [desk, phone]) await p.getByText('Test line 29', { exact: true }).waitFor({ state: 'detached', timeout: 4000 });
+  // Report one. The moderator sees it among its neighbours, and nothing further away.
+  await more(phone, 'Test line 21');
+  await button(phone, 'Report').click();
+  await text(phone, /up to five before and after/).waitFor();
+  await phone.getByRole('radio').first().click();
+  await button(phone, 'Send report').click();
+  await text(phone, /Thank you/).waitFor();
+  const report = (await call('rowan', 'GET', '/mod/reports')).items.find((r) => r.targetType === 'message');
+  const mod = await enter('rowan', { width: 1000, height: 1000 });
+  await mod.goto(`http://localhost:8081/moderate/report/${report.id}`);
+  await text(mod, 'Test line 21').waitFor();
+  for (const n of [16, 26]) await text(mod, `Test line ${n}`).waitFor();
+  for (const n of [15, 27]) assert.equal(await text(mod, `Test line ${n}`).count(), 0);
+  assert.equal(await mod.getByRole('button', { name: /^Remove/ }).count(), 0);
+  await shot(mod, 'report-message');
+  await button(mod, 'No action needed').click();
+  // Ending the friendship closes the box on both sides and keeps what was said.
+  await button(phone, 'Close').click();
+  await call('torvald', 'DELETE', `/users/${s}/friend`);
+  await desk.reload();
+  await text(desk, /neither of you can send/).waitFor();
+  await text(desk, 'Test line 30').waitFor();
+  await call('torvald', 'PUT', `/users/${s}/block`);
+  await desk.reload();
+  await text(desk, 'Not available').waitFor();
+});
 for (const size of ['standard', 'largest']) await step(`no sideways scrolling on a small phone, on any screen, with ${size} text`, async () => {
   const p = await enter('wren', { width: 320, height: 640 });
   await p.evaluate((s) => localStorage.setItem('appearance', JSON.stringify({ size: s })), size);
@@ -901,7 +987,8 @@ for (const size of ['standard', 'largest']) await step(`no sideways scrolling on
   const post = (await call('wren', 'GET', '/feed')).items[0];
   const circle = (await call('wren', 'GET', '/groups?kind=circle&mine=1')).items[0];
   const report = (await call('rowan', 'GET', '/mod/reports')).items[0];
-  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', '/notifications', `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`, '/api']) {
+  const friend = (await call('wren', 'GET', '/conversations')).items[0];
+  for (const path of ['/', '/search', '/groups', '/circles', '/you', '/settings', '/notifications', '/messages', `/messages/${friend.id}`, `/g/${circle.id}`, `/u/${post.author.id}`, `/post/${post.id}`, '/api']) {
     await p.goto(`http://localhost:8081${path}`);
     await p.waitForTimeout(700);
     const wide = await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('[role=tablist]')).length);

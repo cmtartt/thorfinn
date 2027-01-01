@@ -62,7 +62,7 @@ const pack: SitePack = {
   settings: {
     minimumAge: 18, inviteOnly: false, inviteValidDays: 14,
     features: { groups: true, circles: true, comments: true },
-    limits: { bio: 500, post: 5000, comment: 2000 },
+    limits: { bio: 500, post: 5000, comment: 2000, message: 2000 },
   },
 };
 export default pack;

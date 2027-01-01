@@ -130,6 +130,7 @@ export const sitePackSchema = z.strictObject({
       bio: z.int().min(1).max(1000),
       post: z.int().min(1).max(5000),
       comment: z.int().min(1).max(2000),
+      message: z.int().min(1).max(2000),
     }),
   }),
 }).refine((p) => p.bots.every((b) => !b.flag || p.flags.some((f) => f.id === b.flag)), 'a bot names a flag that is not in flags');

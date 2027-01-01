@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { api, type Report } from '../../../lib/api.ts';
+import { api, type Report, type Reported } from '../../../lib/api.ts';
 import { useAction, useBack, useLoad } from '../../../lib/data.ts';
 import { useMe, useSession } from '../../../lib/session.tsx';
 import { t, when } from '../../../lib/text.ts';
@@ -47,7 +47,7 @@ export default function ReportScreen() {
       {allowed ? (
         <Row style={{ flexWrap: 'wrap' }}>
           {flagged && r.stillThere ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(`/mod/pictures/${flagged}/remove`)} /> : null}
-          {r.targetType !== 'user' && !flagged && r.stillThere ? <Button icon="delete-outline" label={t('remove_it', { what: what.toLowerCase() })} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/remove`)} /> : null}
+          {r.targetType !== 'user' && r.targetType !== 'message' && !flagged && r.stillThere ? <Button icon="delete-outline" label={t('remove_it', { what: what.toLowerCase() })} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/remove`)} /> : null}
           {r.targetType === 'user' && r.stillThere && picture && r.about?.avatarId ? <Button icon="delete-outline" label={t('remove_picture')} onPress={() => setRemoving(`/mod/users/${r.targetId}/avatar/remove`)} /> : null}
           {r.hasBanner && banner && r.stillThere ? <Button icon="delete-outline" label={t('banner_remove')} onPress={() => setRemoving(`/mod/${r.targetType}s/${r.targetId}/banner/remove`)} /> : null}
           {r.about && standing && !standing.deleted ? <BanButton person={{ ...r.about, role: standing.role, banned: standing.banned }} onDone={done} /> : null}
@@ -110,13 +110,23 @@ function Content({ r, picture, banner, flagged, onPreserved }: { r: Report; pict
   const c = useColors();
   const radius = useRadius();
   const settings = (r.content.settings ?? {}) as Record<string, unknown>;
-  const lines = [r.content.displayName, r.content.handle && `@${r.content.handle}`, r.content.name, r.content.body, r.content.bio, r.content.description, r.content.linkUrl,
+  const around = Array.isArray(r.content.around) ? r.content.around as Reported[] : null;
+  const name = (byReporter: boolean) => (byReporter ? r.reporter : r.about)?.displayName || t('log_someone');
+  const lines = around ? [] : [r.content.displayName, r.content.handle && `@${r.content.handle}`, r.content.name, r.content.body, r.content.bio, r.content.description, r.content.linkUrl,
     settings.rules, settings.welcome, settings.ownerTitle, settings.moderatorTitle].filter((x): x is string => typeof x === 'string' && x !== '');
   return (
     <View style={{ gap: space.m, padding: space.l, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius }}>
       {[[banner, true], [picture, false], [flagged, r.content.purpose !== 'avatar']].map(([id, wide]) => typeof id === 'string'
         ? <View key={id} style={{ gap: space.m }}><ReportedPicture id={id} wide={wide === true} /><PictureNote id={id} onPreserved={onPreserved} /></View> : null)}
       {lines.map((line, i) => <Txt key={i} selectable>{line}</Txt>)}
+      {around?.map((m, i) => (
+        <View key={i} style={m.reported ? { paddingLeft: space.m, borderLeftWidth: 4, borderColor: c.danger } : { paddingLeft: space.m + 4 }}>
+          <Txt kind="small" tone="mutedText">{`${name(m.byReporter)} \u00b7 ${when(m.at)}`}</Txt>
+          {m.reported ? <Mark>{t('chat_reported')}</Mark> : null}
+          <Txt selectable>{m.body}</Txt>
+        </View>
+      ))}
+      {around ? <Txt kind="small" tone="mutedText">{t('chat_report_scope')}</Txt> : null}
       <Txt kind="small" tone="mutedText">{t('report_as_it_was')}</Txt>
       {r.stillThere ? null : <Mark>{t('report_gone')}</Mark>}
     </View>

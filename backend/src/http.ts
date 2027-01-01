@@ -40,7 +40,7 @@ export const brokenRule = (pack: SitePack) => z.enum(pack.content.reportReasons.
 // People see short random IDs. The UUIDs behind them never leave the server. -----------------
 
 export const publicId = z.string().regex(/^[0-9A-Za-z]{11}$/);
-const tables = { user: 'users', group: 'groups', post: 'posts', comment: 'comments', media: 'media', report: 'reports', invite: 'invites', token: 'api_tokens' } as const;
+const tables = { user: 'users', group: 'groups', post: 'posts', comment: 'comments', media: 'media', report: 'reports', invite: 'invites', token: 'api_tokens', message: 'messages' } as const;
 export type IdKind = keyof typeof tables;
 const NOTHING = '00000000-0000-0000-0000-000000000000';
 

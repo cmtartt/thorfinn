@@ -59,6 +59,7 @@ function Relationship({ p, reload }: { p: Profile; reload: () => Promise<void> }
           disabled={busy} onPress={() => change(r.following ? 'DELETE' : 'PUT', 'follow')} />
         {r.friendship === 'none' && !p.bot ? <Button icon="person-add-alt" label={t('add_friend')} disabled={busy} onPress={() => change('PUT', 'friend')} /> : null}
         {r.friendship === 'request_sent' ? <Button label={t('cancel_request')} disabled={busy} onPress={() => change('DELETE', 'friend')} /> : null}
+        {r.friendship === 'friends' && !p.bot ? <Button kind="primary" icon="mail-outline" label={t('chat_open')} onPress={() => router.push({ pathname: '/messages/[id]', params: { id: p.id } })} /> : null}
         {r.friendship === 'friends' ? <Button icon="people" label={words.friends} onPress={() => setOpen('unfriend')} /> : null}
         <IconButton icon="more-horiz" label={t('more_actions')} onPress={() => setOpen('menu')} />
       </Row>

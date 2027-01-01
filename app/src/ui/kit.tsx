@@ -78,6 +78,13 @@ export const Badge = ({ n, tone, on }: { n: number; tone: Tone; on: Tone }) => (
   </View>
 );
 
+/** How many, next to something in a list. */
+export const Count = ({ n, label }: { n: number; label: string }) => (
+  <View aria-label={label} role="img" style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: useColors().primary }}>
+    <Txt kind="strong" tone="onPrimary" maxScale={1} style={{ fontSize: 12, lineHeight: 16 }}>{n > 99 ? '99+' : String(n)}</Txt>
+  </View>
+);
+
 export function Field({ label, hint, style, ...input }: { label: string; hint?: string } & TextInputProps) {
   const id = useId();
   return (

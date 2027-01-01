@@ -4,7 +4,7 @@ import { defaultMessages } from '../../../packs/messages.ts';
 import { t } from './text.ts';
 
 export interface Person { id: string; handle: string; displayName: string; avatarId: string | null; bot: boolean }
-export interface Me extends Person { bio: string; bannerId: string | null; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number; reports: number; notifications: number }; notify: { reactions: boolean; comments: boolean } }
+export interface Me extends Person { bio: string; bannerId: string | null; role: 'member' | 'moderator' | 'admin'; joinedAt: string; waiting: { friendRequests: number; groupInvites: number; reports: number; notifications: number; messages: number }; notify: { reactions: boolean; comments: boolean } }
 export type Kind = 'group' | 'circle';
 export type JoinMode = 'invite' | 'approval' | 'open';
 export interface Group {
@@ -26,7 +26,7 @@ export interface Profile extends Person {
   relationship: null | { following: boolean; followsYou: boolean; muted: boolean; friendship: 'none' | 'friends' | 'request_sent' | 'request_received' };
 }
 export type Role = Me['role'];
-export type Target = 'user' | 'group' | 'post' | 'comment' | 'picture';
+export type Target = 'user' | 'group' | 'post' | 'comment' | 'picture' | 'message';
 /** Someone named on a staff page. Banned and deleted people have no profile to open. */
 export interface Named extends Person { hasProfile: boolean }
 export interface StaffPerson extends Person { role: Role; banned: boolean }
@@ -54,6 +54,12 @@ export interface Notification {
   targetType: Target | 'avatar' | 'banner' | 'group_banner' | 'queue'; count: number | null; person: Person | null; postId: string | null; excerpt: string;
   group: { id: string | null; name: string } | null; rule: string | null; note: string; status: 'actioned' | 'dismissed' | null;
 }
+/** `id` is the other person's, `mine` whether you wrote the newest message. */
+export interface Conversation { id: string; person: Person; excerpt: string; mine: boolean; at: string; unread: number }
+export interface Message { id: string; body: string; mine: boolean; createdAt: string }
+export interface ChatPage extends Page<Message> { person: Person; canSend: boolean }
+/** What a report about a message holds: that message and a few around it. */
+export interface Reported { body: string; at: string; byReporter: boolean; reported: boolean }
 export interface Page<T> { items: T[]; next: string | null }
 
 export class ApiFailure extends Error {

@@ -22,7 +22,7 @@ export interface LiveOptions {
   maxAgeMs?: number;
   perPerson?: number;
 }
-type Signal = 'news' | 'counts';
+type Signal = 'news' | 'counts' | 'chat';
 interface Connection { ws: WebSocket; user: string; keys: string[]; since: number; answered: boolean }
 
 /** Starts taking live connections. Returns a way to close them all and stop. */
@@ -32,7 +32,7 @@ export function startLive(deps: Deps, server: Server, { sweepMs = 30_000, quietM
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, handleProtocols: (offered) => (offered.has('live') ? 'live' : false) });
   const people = new Map<string, Set<Connection>>();
   const everyone = () => [...people.values()].flatMap((all) => [...all]);
-  const quiet = new Map<string, Signal | null>();
+  const quiet = new Map<string, Set<Signal>>(); // what came while someone had just been signalled
   // Connections still being let in, each with what ended meanwhile, so a ban at that very moment isn't missed.
   const arriving = new Set<Set<string>>();
   let listening = false;
@@ -49,20 +49,25 @@ export function startLive(deps: Deps, server: Server, { sweepMs = 30_000, quietM
     setTimeout(() => c.ws.terminate(), 1_000).unref();
   };
   const signal = (user: string, what: Signal) => {
-    const all = people.get(user);
-    if (!all) return;
-    if (quiet.has(user)) { if (quiet.get(user) !== 'news') quiet.set(user, what); return; }
-    for (const c of all) c.ws.send(JSON.stringify({ type: what }));
-    quiet.set(user, null);
+    if (!people.has(user)) return;
+    const held = quiet.get(user);
+    if (held) { held.add(what); return; }
+    tell(user, [what]);
+  };
+  const tell = (user: string, signals: Signal[]) => {
+    for (const c of people.get(user) ?? []) for (const type of signals) c.ws.send(JSON.stringify({ type }));
+    quiet.set(user, new Set());
     setTimeout(() => {
-      const waiting = quiet.get(user);
+      const waiting = quiet.get(user)!;
       quiet.delete(user);
-      if (waiting) signal(user, waiting);
+      // The other two already make the app ask for its numbers.
+      if (waiting.size > 1) waiting.delete('counts');
+      if (waiting.size) tell(user, [...waiting]);
     }, quietMs).unref();
   };
   const hear = ({ payload = '' }: pg.Notification) => {
     const [what, id = ''] = payload.split(' ');
-    if (what === 'news' || what === 'counts') return signal(id, what);
+    if (what === 'news' || what === 'counts' || what === 'chat') return signal(id, what);
     for (const missed of arriving) missed.add(id);
     if (what === 'out') for (const c of [...people.get(id) ?? []]) close(c, CLOSED.out);
     if (what === 'bye') for (const c of everyone()) if (c.keys.includes(id)) close(c, CLOSED.out);

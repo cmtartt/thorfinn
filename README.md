@@ -97,13 +97,14 @@ Your test data stays, and so do `deploy/site.conf` and anything in `art-private/
 | `backend/src/notify.ts` | Who is told about what. Sending to phones would start here |
 | `packs/norse/check.ts` | What the automatic check looks for in posts and pictures, and what counts as low, medium and high |
 | `backend/src/picture-check.ts` | What a picture's levels lead to |
+| `backend/src/modules/messages.ts` | Private messages. `can_message` and `can_view_message` in `backend/migrations/017_messages.sql` decide who may write and read |
 | `backend/src/live.ts` | The live connection. `backend/migrations/014_live.sql` decides who is signalled, and when |
 | `backend/src/modules/` | One file per feature |
 | `backend/test/` | Tests against a real PostgreSQL database |
 
 ## Rules for changes
 
-1. Anything that returns member content goes through `can_view_item`, `can_view_post`, `can_view_comment` or `can_view_profile`.
+1. Anything that returns member content goes through `can_view_item`, `can_view_post`, `can_view_comment`, `can_view_message` or `can_view_profile`.
 2. No community terms, colors or on-screen sentences in core code. The API returns codes such as `banned`; the app words them.
 3. Never edit a migration that has run on a live site. Add a new numbered file.
 4. IDs that leave the server are the short `public_id`, never the internal UUID. The tests fail if one gets out.
@@ -116,6 +117,7 @@ Your test data stays, and so do `deploy/site.conf` and anything in `art-private/
 11. Anything new that erases or overwrites a member's data must skip accounts where `is_preserved` is true.
 12. Never put real or imitated abuse material in the repo, not even to test with. Plain colors do.
 13. Secrets stay in AWS, never in a pack, a script or `site.conf`.
+14. Staff never get a way to open a conversation. They see a reported message, with up to five on each side, as copied into the report. Messages aren't end-to-end encrypted yet, so the app has to keep saying so.
 
 ## License
 
