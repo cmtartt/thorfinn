@@ -10,13 +10,21 @@ import { t } from '../lib/text.ts';
 import { REAL_SIGN_IN } from '../lib/cognito.ts';
 import { Appearance } from './appearance.tsx';
 import { Button, Choice, Field, Icon, Logo, Problem, Row, Rule, Screen, space, Txt } from './kit.tsx';
+import { OutsideWords } from './post.tsx';
 import { SignIn } from './sign-in.tsx';
+
+function Guideline({ rule }: { rule: (typeof pack.content.guidelines)[number] }) {
+  if (typeof rule === 'string') return <Txt>{rule}</Txt>;
+  const { text, link } = rule;
+  const at = text.indexOf(link.words);
+  return <Txt>{text.slice(0, at)}<OutsideWords url={link.url}>{link.words}</OutsideWords>{text.slice(at + link.words.length)}</Txt>;
+}
 
 export const Guidelines = () => (
   <View style={{ gap: space.m }}>
     <Txt kind="heading">{t('guidelines_title')}</Txt>
     <View role="list" style={{ gap: space.m }}>
-      {pack.content.guidelines.map((g) => <View key={g} role="listitem"><Txt>{g}</Txt></View>)}
+      {pack.content.guidelines.map((g, i) => <View key={i} role="listitem"><Guideline rule={g} /></View>)}
     </View>
   </View>
 );
