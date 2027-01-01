@@ -4,6 +4,16 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-28 (2027-01-01)
+- Private messages between two friends. The Messages page lists your conversations, newest first, and new messages appear without reloading. It's in the menu, or at the top of Home on a phone, with the number of conversations that have something new. Start one there or from a friend's profile
+- Only accepted friends can write to each other. Unfriending stops new messages both ways and keeps the old ones readable. A block hides the conversation from both people, and it comes back if the block is lifted
+- Text only, with working links. Nobody is told whether their message was read. Someone you've muted doesn't add to the number in the menu
+- Delete your own messages for both people. They are erased after 30 days, and when either person's account is erased. Nothing is erased while either person is kept as evidence
+- Report a message you received: moderators get a copy of it with up to five messages on each side, and no other way into a conversation
+- Messages are not end-to-end encrypted. The Messages page and every conversation say so
+- Closed to API tokens and bots, and the automatic check doesn't look at messages
+- To update: on your computer, migrate and restart both terminals; on AWS, `ship.sh` does it for you. A pack of your own needs `message` under `limits`
+
 ## rc-27 (2026-12-30)
 - Bindrune maker: save a design as a `.rune` file and open it later to go on with it. Every rune, stroke, position, angle, size and mirroring comes back, and still snaps. Undo brings back whatever was open before
 - A `.rune` file is JSON with a version number. It is read in the browser and never sent to the server. A damaged file, or one that isn't a bindrune, gets a plain message

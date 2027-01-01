@@ -57,7 +57,7 @@ const outside = (url: string) => (Platform.OS === 'web'
   ? { href: url, hrefAttrs: { target: 'blank', rel: 'noopener noreferrer nofollow' } } : { onPress: () => void Linking.openURL(url) }) as object;
 
 /** What someone wrote, with web addresses made into links. They read as typed, so none can pretend to go elsewhere. */
-const Linked = ({ text }: { text: string }) => findLinks(text).map((piece, i) => piece.url
+export const Linked = ({ text }: { text: string }) => findLinks(text).map((piece, i) => piece.url
   ? <Txt key={i} tone="link" role="link" style={{ textDecorationLine: 'underline' }} {...outside(piece.url)}>{shortAddress(piece.text)}</Txt> : piece.text);
 
 function OutsideLink({ url }: { url: string }) {

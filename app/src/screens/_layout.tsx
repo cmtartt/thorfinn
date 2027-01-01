@@ -46,9 +46,9 @@ function Shell() {
   useEffect(() => startLive(quietRefresh), [quietRefresh]);
   const { features } = pack.settings;
   const items: { href: Href; label: string; icon: IconName; count?: number }[] = [
-    // On a phone the bell is at the top of Home, for lack of room here.
-    { href: '/', label: words.feed, icon: 'home', count: wide ? 0 : me.waiting.notifications },
-    ...(wide ? [{ href: '/notifications' as const, label: t('nav_notifications'), icon: 'notifications' as const, count: me.waiting.notifications }] : []),
+    // On a phone the bell and the messages are at the top of Home, for lack of room here.
+    { href: '/', label: words.feed, icon: 'home', count: wide ? 0 : me.waiting.notifications + me.waiting.messages },
+    ...(wide ? [{ href: '/notifications' as const, label: t('nav_notifications'), icon: 'notifications' as const, count: me.waiting.notifications }, { href: '/messages' as const, label: t('nav_messages'), icon: 'mail-outline' as const, count: me.waiting.messages }] : []),
     { href: '/search', label: t('nav_search'), icon: 'search' },
     ...(features.groups ? [{ href: '/groups' as const, label: words.groups, icon: 'groups' as const }] : []),
     ...(features.circles ? [{ href: '/circles' as const, label: words.circles, icon: 'local-fire-department' as const, count: me.waiting.groupInvites }] : []),
@@ -62,7 +62,7 @@ function Shell() {
       {wide ? <Logo size={56} /> : null}
       {wide ? <Txt kind="heading" tone="onNav" style={{ padding: space.m, paddingBottom: space.l }}>{pack.identity.name}</Txt> : null}
       {items.map(({ href, label, icon, count }) => {
-        const on = path === href || (href === '/moderate' && path.startsWith('/moderate/'));
+        const on = path === href || ((href === '/moderate' || href === '/messages') && path.startsWith(`${href}/`));
         const tone = on ? 'onNav' : 'navMuted';
         return (
           <Link key={label} href={href} asChild {...(href === '/' ? { onPress: goHome } : {})}>
@@ -83,9 +83,10 @@ function Shell() {
       <View role="main" style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: c.background } }}>
           {/* One copy of each tab, however often it's tapped. */}
-          {['index', 'notifications', 'search', 'groups', 'circles', 'you', 'settings'].map((name) => <Stack.Screen key={name} name={name} dangerouslySingular />)}
+          {['index', 'notifications', 'messages/index', 'search', 'groups', 'circles', 'you', 'settings'].map((name) => <Stack.Screen key={name} name={name} dangerouslySingular />)}
         </Stack>
-        <Toys />
+        {/* It would cover the button that sends. */}
+        {path.startsWith('/messages/') ? null : <Toys />}
       </View>
       {wide ? null : nav}
     </View>

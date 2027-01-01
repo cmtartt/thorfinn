@@ -22,6 +22,7 @@ export default function Home() {
   return (
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}><Txt kind="title">{words.feed}</Txt><Row gap={0}>
+        {wide ? null : <IconButton icon="mail-outline" label={t('nav_messages')} count={me.waiting.messages} onPress={() => router.navigate('/messages')} />}
         {wide ? null : <IconButton icon="notifications-none" label={t('nav_notifications')} count={me.waiting.notifications} onPress={() => router.navigate('/notifications')} />}
         <IconButton icon="refresh" label={t('refresh')} onPress={again} />
       </Row></Row>

@@ -67,7 +67,7 @@ export function PersonRow({ person, note, linked, children }: { person: Person; 
   );
 }
 
-export function ReportSheet({ type, id, onClose }: { type: 'user' | 'post' | 'comment' | 'group'; id: string; onClose: () => void }) {
+export function ReportSheet({ type, id, note: about, onClose }: { type: 'user' | 'post' | 'comment' | 'group' | 'message'; id: string; note?: string; onClose: () => void }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [done, setDone] = useState(false);
@@ -78,6 +78,7 @@ export function ReportSheet({ type, id, onClose }: { type: 'user' | 'post' | 'co
   if (done) return <Sheet title={t('report_title')} onClose={onClose}><Txt aria-live="polite">{t('report_done')}</Txt><Row style={{ justifyContent: 'flex-end' }}><Button label={t('close')} onPress={onClose} /></Row></Sheet>;
   return (
     <Sheet title={t('report_title')} onClose={onClose}>
+      {about ? <Txt>{about}</Txt> : null}
       <View role="radiogroup" aria-label={t('report_reason')}>
         <Txt kind="strong">{t('report_reason')}</Txt>
         {pack.content.reportReasons.map((r) => <Choice key={r.id} kind="radio" label={r.label} on={reason === r.id} onPress={() => setReason(r.id)} />)}

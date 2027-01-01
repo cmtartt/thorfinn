@@ -8,6 +8,9 @@ const NO_EVIDENCE = 'not exists (select 1 from comments c where c.post_id = p.id
 const keepEvidence = (q: Queryable, which: string, values: unknown[] = []) =>
   q.query(`update posts p set body = '', link_url = null, deleted_at = coalesce(deleted_at, now()) where ${which} and not (${NO_EVIDENCE})`, values);
 
+// A conversation is evidence on both sides, so neither side's messages go while either person is kept.
+const NO_KEPT_CHAT = 'not is_preserved(sender_id) and not is_preserved(recipient_id)';
+
 /**
  * Erases what deleted accounts left behind. Run daily, which keeps the
  * promise of "within 30 days" with plenty of room for a failed run.
@@ -41,6 +44,7 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
         await q.query('delete from api_tokens where user_id = $1', [user.id]);
         await q.query('delete from notifications where user_id = $1', [user.id]);
         await q.query('delete from comments where author_id = $1', [user.id]);
+        await q.query(`delete from messages where $1 in (sender_id, recipient_id) and ${NO_KEPT_CHAT}`, [user.id]);
         await q.query('delete from feed_items where actor_id = $1', [user.id]);
         await keepEvidence(q, 'p.author_id = $1', [user.id]);
         await q.query(`delete from posts p where author_id = $1 and ${NO_EVIDENCE}`, [user.id]); // and the comments on them
@@ -57,6 +61,9 @@ export async function purge(db: Db, identity: IdentityProvider, storage: Storage
   }
   // Posts and comments that members deleted themselves are erased after 30 days too.
   await db.query(`delete from comments where deleted_at < now() - interval '30 days' and not is_preserved(author_id)`);
+  await db.query(`delete from messages where deleted_at < now() - interval '30 days' and ${NO_KEPT_CHAT}`);
+  // And those that were kept until now because of the other person.
+  await db.query(`delete from messages where exists (select 1 from users where id in (sender_id, recipient_id) and purged_at is not null) and ${NO_KEPT_CHAT}`);
   await db.query(`delete from feed_items f using posts p where f.type = 'post' and f.subject_id = p.id and p.deleted_at < now() - interval '30 days' and not is_preserved(p.author_id)`);
   await keepEvidence(db, `p.deleted_at < now() - interval '30 days' and not is_preserved(p.author_id)`);
   await db.query(`delete from posts p where deleted_at < now() - interval '30 days' and not is_preserved(author_id) and ${NO_EVIDENCE}`);

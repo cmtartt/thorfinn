@@ -13,6 +13,11 @@ const OUT = 4001;                // closed because of a ban, a deleted account o
 const newsListeners = new Set<() => void>();
 export const onNews = (listener: () => void) => { newsListeners.add(listener); return () => { newsListeners.delete(listener); }; };
 
+/** Tells an open Messages page or conversation to look again. */
+const chatListeners = new Set<() => void>();
+export const onChat = (listener: () => void) => { chatListeners.add(listener); return () => { chatListeners.delete(listener); }; };
+type Signal = 'news' | 'counts' | 'chat';
+
 /** `refresh` asks who we are and what is waiting, and says whether that worked. Returns a way to stop. */
 export function startLive(refresh: () => Promise<boolean>): () => void {
   let socket: WebSocket | null = null;
@@ -22,17 +27,19 @@ export function startLive(refresh: () => Promise<boolean>): () => void {
   let tries = 0;
   let lastOut = 0;
   let nextTry = 0;    // when to try again, or 0 while connecting or connected
-  let missed: 'news' | 'counts' | null = null; // what came while nobody was looking
+  const missed = new Set<Signal>(); // what came while nobody was looking
   let busy = false;
   let stopped = false;
   const looking = () => AppState.currentState === 'active';
   const ask = () => { asked = Date.now(); return refresh(); };
 
-  const take = (what: 'news' | 'counts') => {
-    if (!looking()) { if (missed !== 'news') missed = what; return; }
-    missed = null;
+  const take = (...what: Signal[]) => {
+    for (const w of what) missed.add(w);
+    if (!looking()) return;
     void ask();
-    if (what === 'news') newsListeners.forEach((f) => f());
+    if (missed.has('news')) newsListeners.forEach((f) => f());
+    if (missed.has('chat')) chatListeners.forEach((f) => f());
+    missed.clear();
   };
   const lost = (code?: number) => {
     const old = socket;
@@ -55,8 +62,8 @@ export function startLive(refresh: () => Promise<boolean>): () => void {
       heard = Date.now();
       let type: unknown;
       try { type = JSON.parse(String(data)).type; } catch { return; }
-      if (type === 'ready') { ready = Date.now(); take('news'); } // something may have happened just before
-      else if (type === 'news' || type === 'counts') take(type);
+      if (type === 'ready') { ready = Date.now(); take('news', 'chat'); } // something may have happened just before
+      else if (type === 'news' || type === 'counts' || type === 'chat') take(type);
     };
     socket.onclose = ({ code }) => lost(code);
     socket.onerror = () => {}; // a close always follows
@@ -66,7 +73,7 @@ export function startLive(refresh: () => Promise<boolean>): () => void {
     if (stopped || busy) return;
     if (socket && Date.now() - heard > (ready ? SILENCE : 15_000)) lost(); // the line went dead without saying so
     if (!looking()) return;
-    if (missed) take(missed);
+    if (missed.size) take();
     if (ready && Date.now() - asked > LIVE_RECHECK) void ask();
     if (socket || Date.now() < nextTry) return;
     // Asking first renews a sign-in that ran out, and finds out about a ban, which a refused connection can't tell us.

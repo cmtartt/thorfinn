@@ -8,6 +8,7 @@ import {
 import { person, personColumns, pictureId } from '../people.ts';
 import { privacyVersion } from '../../../packs/privacy.ts';
 import { unread } from '../notify.ts';
+import { UNREAD_CHATS } from './messages.ts';
 import { dropTokens } from './tokens.ts';
 import { closeGroup } from './groups.ts';
 import { holdInvite, spendInvite } from './invites.ts';
@@ -191,10 +192,11 @@ export function accounts({ db, pack }: Deps): Router {
             and can_view_profile($1, f.requested_by)) as friend_requests,
          (select count(*)::int from group_invites i where i.user_id = $1 and can_view_group($1, i.group_id)) as group_invites,
          case when $2 = 'member' then 0 else (select count(distinct (r.target_type, r.target_id))::int from reports r
-            where r.status = 'open' and r.about_user_id is distinct from $1 and (not r.admins_only or $2 = 'admin')) end as reports
+            where r.status = 'open' and r.about_user_id is distinct from $1 and (not r.admins_only or $2 = 'admin')) end as reports,
+         ${UNREAD_CHATS} as chats
        from users u where u.id = $1`, [id, role]);
     const u = rows[0];
-    return { ...person(u), bio: u.bio, bannerId: u.banner, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites, reports: u.reports, notifications: await unread(db, viewer, pack) },
+    return { ...person(u), bio: u.bio, bannerId: u.banner, role: u.role, joinedAt: u.created_at, waiting: { friendRequests: u.friend_requests, groupInvites: u.group_invites, reports: u.reports, notifications: await unread(db, viewer, pack), messages: u.chats },
       notify: { reactions: u.notify_reactions, comments: u.notify_comments } };
   };
 

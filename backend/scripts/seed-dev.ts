@@ -32,6 +32,7 @@ for (const [a, b] of [['wren', 'tamsin'], ['wren', 'otto']] as const) {
   await call(a, 'PUT', `/users/${ids[b]}/friend`);
   await call(b, 'PUT', `/users/${ids[a]}/friend`);
 }
+for (const [who, to, body] of [['tamsin', 'wren', 'Test message. Thanks for adding me!'], ['wren', 'tamsin', 'Glad you\u2019re here. Did you find the reading list?'], ['tamsin', 'wren', 'Not yet. Is it in Lore and reading?']] as const) await call(who, 'POST', `/conversations/${ids[to]}`, { body });
 for (const who of ['imogen', 'felix']) await call(who, 'PUT', `/users/${ids.wren}/friend`);
 await call('wren', 'PUT', `/users/${ids.marlow}/follow`);
 await call('imogen', 'PUT', `/users/${ids.wren}/follow`);

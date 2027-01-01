@@ -71,6 +71,13 @@ export const defaultMessages = {
   n_group_ban: 'You were banned from {name}', n_group_unban: 'Your ban from {name} was lifted', n_reason: 'Reason: {reason}',
   n_report_actioned: 'A moderator acted on your report ({what})', n_report_dismissed: 'A moderator looked at your report ({what}) and found nothing to act on', n_new_reports_one: '1 new report to look at', n_new_reports: '{n} new reports to look at',
   notify_reactions: 'Reactions to what you share', notify_comments: '{comments} on your {posts~}, and on {posts~} you commented on', notify_always: 'You\u2019re always told when a moderator removes something of yours or settles a report you made.',
+  // Private messages
+  nav_messages: 'Messages', chat_open: 'Message', chat_new: 'New message', chat_none_title: 'No messages yet', chat_none: 'You can write to people you\u2019re {friends~} with.', chat_no_friends: 'You can only write to {friends~}, and you have none here yet.',
+  chat_not_encrypted: 'Messages aren\u2019t end-to-end encrypted. Other members can\u2019t see them, and moderators only see what\u2019s reported, but anyone with access to the site\u2019s database could read them.',
+  chat_you: 'You: {text}', chat_unread: '{n} unread', chat_older: 'Load older messages', chat_write: 'Write to {name}', chat_send: 'Send', chat_keys: 'Enter sends. Shift and Enter starts a new line.',
+  chat_closed: 'You and {name} aren\u2019t {friends~}, so neither of you can send new messages.',
+  chat_delete_title: 'Delete this message?', chat_delete_body: 'It disappears for both of you now and is erased for good after 30 days. If it was reported, the report keeps a copy.',
+  chat_report_note: 'Moderators will see this message and up to five before and after it. They can\u2019t see the rest.', chat_reported: 'Reported', chat_report_scope: 'Only the reported message and up to five on each side were sent in. The rest of the conversation stays private.',
   // Bots
   bot_mark: 'Bot', bots_title: 'Bots', bots_about: 'A bot is an account that a program runs. It\u2019s always marked as a bot, it can never be a moderator, and you answer for the ones you create. Its program signs in with a token made for it below.',
   bots_none: 'There are no bots.', bot_new: 'Create a bot', bot_yours: 'You\u2019re responsible for it', bot_theirs: '@{name} is responsible for it', bot_nobody: 'Nobody is responsible for it, so it can\u2019t do anything', bot_take: 'Take responsibility',
@@ -83,7 +90,7 @@ export const defaultMessages = {
   // Moderation
   nav_moderate: 'Moderation', mod_reports: 'Reports', mod_people: 'People', mod_invites: 'Invites', mod_team: 'Team', mod_log: 'Log', mod_flags: 'Features',
   status_open: 'Open', status_actioned: 'Action taken', status_dismissed: 'No action', show: 'Show', reports_empty: 'Nothing waiting. Enjoy the quiet.', reports_none: 'Nothing here.',
-  target_user: 'Profile', target_group: 'Group', target_post: '{post}', target_comment: '{comment}', target_picture: 'Picture', reported_times: 'Reported {n} times', report_about: 'About {name}',
+  target_user: 'Profile', target_group: 'Group', target_post: '{post}', target_comment: '{comment}', target_picture: 'Picture', target_message: 'Message', reported_times: 'Reported {n} times', report_about: 'About {name}',
   report_heading: 'Reported {what}', report_as_it_was: 'This is a copy from when it was reported.', report_gone: 'No longer on the site.', reported_by: 'Reported by', report_logged: 'Opening a report is recorded in the log.',
   remove_it: 'Remove {what}', remove_picture: 'Remove picture', remove_title: 'Remove this?', remove_reason: 'Reason, for the log', remove_reason_hint: 'Only the team sees this.', remove_rule: 'What rule did it break? They\u2019ll be told this.', remove_body: 'It disappears for everyone. This can\u2019t be undone here.', removed: 'Removed.',
   mod_remove: 'Remove as moderator', group_remove: 'Remove from {name}', moderate_person: 'Moderator view',
@@ -133,6 +140,7 @@ export const defaultMessages = {
   error_invalid_input: 'Something in the form isn\u2019t right. Check it and try again.', error_invalid_invite: 'That invite code isn\u2019t valid. It may have been used or expired.',
   error_handle_unavailable: 'That handle is taken. Try another.', error_too_many_requests: 'You\u2019re going a bit fast. Wait a while and try again.',
   error_firehose_limit: 'That\u2019s all the firehose for now. It has a limit, so nobody can copy the whole site. Come back in a while.',
+  error_friends_only: 'You can only write to {friends~}.',
   error_group_banned: 'You\u2019ve been banned from here.', error_owner_must_transfer: 'You lead this one. Hand it over to someone else first, or delete it.', error_already_member: 'They\u2019re already a member.', error_already_banned: 'They\u2019re banned from here. Lift the ban first.',
   error_unreadable_picture: 'That file can\u2019t be used. Try a JPEG, PNG or WebP picture.', error_too_large: 'That file is too big.',
   error_admins_only: 'Only admins can do that to a member of the team.', error_already_handled: 'Someone else has already closed this report.', error_not_banned: 'They aren\u2019t banned any more.', error_not_yours: 'You can\u2019t remove that.',
