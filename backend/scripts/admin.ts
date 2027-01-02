@@ -1,7 +1,7 @@
 // npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | check-stats | holds | release-hold <handle> | purge
 import { loadPack } from '../../packs/index.ts';
 import sharp from 'sharp';
-import { loadCheck, rank } from '../../packs/check.ts';
+import { drawingSvg, loadCheck, rank } from '../../packs/check.ts';
 import { awsCall, patient } from '../src/aws.ts';
 import { database, productionChecker, productionDeps } from '../src/config.ts';
 import { migrate } from '../src/db.ts';
@@ -61,8 +61,9 @@ try {
     const bad = samples.filter((x) => x.reason).length;
     console.log(`Caught ${bad - missed} of ${bad} that need a person. Wrongly flagged ${extra} of ${samples.length - bad} that don't.`);
     let off = 0;
-    for (const { name, path, concern, from, to } of pictures.samples) {
-      const drawn = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100"><rect width="100" height="100" fill="white"/><path d="${path}" fill="none" stroke="black" stroke-width="5"/></svg>`)).webp().toBuffer();
+    for (const sample of pictures.samples) {
+      const { name, concern, from, to } = sample;
+      const drawn = await sharp(Buffer.from(drawingSvg(sample))).webp().toBuffer();
       const { child, found } = await checker.look(drawn);
       const got = found.find((f) => f.id === concern);
       if (child || !got || rank(got.level) < rank(from) || rank(got.level) > rank(to)) {

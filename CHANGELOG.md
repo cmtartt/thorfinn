@@ -4,6 +4,12 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-31 (2027-01-02)
+- Automatic check, Norse site: two Sowilo side by side (the SS bolts) are always high, however they're drawn. The real model had seen nothing wrong with a plain pair. One Sowilo in a rune word is still ordinary
+- Automatic check, Norse site: members of color talking about their experiences or looking for a welcoming kindred, and warnings about folkish groups, are never a reason to flag
+- `check-samples` has seven more drawings and three more posts. A drawing in `check.ts` can set `width` for thicker lines and `dark: true` for white on black
+- To update: on AWS, run `ship.sh`, then `deploy/admin.sh check-samples`. Nothing to do on your computer
+
 ## rc-30 (2027-01-02)
 - `deploy/admin.sh check-samples` no longer stops when Amazon says it's getting requests too fast. It pauses and tries again, longer each time, and gives up after about two minutes on one sample or ten minutes in all. The live check is unchanged
 - To update: on AWS, `ship.sh` does it for you. Nothing to do on your computer

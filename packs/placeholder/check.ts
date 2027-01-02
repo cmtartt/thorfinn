@@ -1,6 +1,6 @@
-import type { CheckRules } from '../check.ts';
+import type { CheckRulesInput } from '../check.ts';
 
-const check: CheckRules = {
+const check: CheckRulesInput = {
   reviewed: false,
   about: 'A general-interest community for adults.',
   flag: ['Threats, harassment or cruelty aimed at a person', 'Hate against people for who they are', 'Scams and unwanted advertising'],
