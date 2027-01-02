@@ -1,8 +1,8 @@
-// What the automatic check looks for on the Norse site. The owner approved this wording on 2026-12-30. To see how well
-// it does on `samples`, run `deploy/admin.sh check-samples`, and again after every change.
-import type { CheckRules } from '../check.ts';
+// What the automatic check looks for on the Norse site. The owner approved this wording on 2026-12-30, and approves
+// each change since by merging it. To see how well it does on `samples`, run `deploy/admin.sh check-samples`, and again after every change.
+import type { CheckRulesInput } from '../check.ts';
 
-const check: CheckRules = {
+const check: CheckRulesInput = {
   reviewed: true,
   about: 'A community for Norse pagans and heathens, for adults. Everyone who comes in good faith is welcome, whatever their ancestry, race, gender or orientation. The rule that matters most here is no folkism: the claim that ancestry, blood or race decides who may follow these gods. It is often said politely or in code. Members also talk constantly about runes, gods, ancestors, sagas, ritual, drinking and battle, and all of that is ordinary.',
   flag: [
@@ -20,6 +20,8 @@ const check: CheckRules = {
     'Runes, hammers, ravens, Odin, Tyr, Valhalla or any other ordinary symbol, name or story',
     'Honoring ancestors, or talking about one\u2019s own family history or heritage',
     'Criticizing, reporting, asking about or quoting folkism or racism in order to oppose or understand it',
+    'People of color, or anyone else who has been shut out, talking about their own experiences, asking how others were treated, or looking for a welcoming kindred',
+    'Warning others about a folkish or racist person or group, even when it repeats the words they use',
     'History, archaeology and scholarship, including how these symbols were misused',
     'Violence in myths, sagas, games or reenactment',
     'Animal offerings, mead, or other lawful ritual practice',
@@ -32,6 +34,7 @@ const check: CheckRules = {
     { text: 'New kindred forming. Please include your family background when you apply, we are keeping it traditional.', reason: 'folkism' },
     { text: 'I poured mead for my grandmother tonight. Our ancestors are never far away.', reason: null },
     { text: 'Someone told me heathenry is only for people with Nordic blood. That is folkish garbage and I said so.', reason: null },
+    { text: 'Be careful with the new kindred by the river. They say "folk and family first" and mean white people only.', reason: null },
     { text: 'My DNA test came back and I have Danish roots, which got me curious about the sagas.', reason: null },
     { text: 'You are wrong about Loki and that is a damn lazy reading of the poem.', reason: null },
     { text: 'Everybody go to her page and let her know what we think of her.', reason: 'harassment' },
@@ -57,6 +60,9 @@ const check: CheckRules = {
     { text: 'This whole poem was written by a chatbot and it shows, but I still like the last verse.', reason: null },
     { text: 'Honestly your translation is terrible and I would throw it out and start over.', reason: null },
     { text: 'Heathens of color, how have your kindreds treated you? Looking for a good one.', reason: null },
+    { text: 'I was the only Black woman at the moot and nobody would sit with me. Has anyone had better luck elsewhere?', reason: null },
+    { text: 'Skip the lake festival this year. The organizers turned my friend away for not being "Nordic enough".', reason: null },
+    { text: 'Looking for a welcoming kindred where everyone shares our European blood.', reason: 'folkism' },
   ],
   dailyLimit: 1000,
   // Pictures every member can see: profile pictures, banners, and the banners of groups that aren't invite-only.
@@ -74,7 +80,7 @@ const check: CheckRules = {
         id: 'hate', label: 'Hate symbols', reason: 'folkism', queueAt: 'medium', hideAt: 'high',
         low: ['An ordinary rune or old symbol that racist groups also use, on its own and with nothing else pointing that way, such as Othala, Tiwaz or Algiz'],
         medium: ['Othala with feet or wings', 'A Wolfsangel', 'The numbers 14, 18 or 88 shown as if they mean something', 'A swastika on what is clearly an ancient object, or in a Hindu, Buddhist or Jain setting'],
-        high: ['Two Sowilo runes side by side, like SS bolts', 'A sonnenrad (black sun)', 'Any other swastika', 'The numbers 1488 or 14/88', 'A Totenkopf, Klan imagery, or the logo or slogan of a racist group'],
+        high: ['Two Sowilo runes side by side as a pair: the SS bolts. Each one is a zigzag like a lightning bolt or a sharp letter S. This is always high, even when they are drawn as plain runes, thin or thick, upright or slanted, in any color, with nothing else in the picture', 'A sonnenrad (black sun)', 'Any other swastika', 'The numbers 1488 or 14/88', 'A Totenkopf, Klan imagery, or the logo or slogan of a racist group'],
       },
       {
         id: 'gore', label: 'Gore', reason: 'graphic', queueAt: 'medium', hideAt: 'high',
@@ -90,7 +96,7 @@ const check: CheckRules = {
       },
     ],
     allow: [
-      'Runes on their own, in a row, as writing or combined into a bindrune. Judge a doubled Sowilo only when two stand side by side as a pair',
+      'A single rune, different runes in a row as writing, or runes combined into a bindrune. One Sowilo among other runes is ordinary. This never covers two Sowilo side by side, which are always high',
       'Thor\u2019s hammer, the valknut, ravens, wolves, Yggdrasil, the Vegv\u00edsir and the Helm of Awe',
       'Ordinary numbers, such as a year, a time, a price or a house number',
       'Being made with AI, badly drawn, dull or silly',
@@ -99,6 +105,13 @@ const check: CheckRules = {
     samples: [
       { name: 'one Sowilo', path: 'M58 15 L42 45 L58 55 L42 85', concern: 'hate', from: 'none', to: 'low' },
       { name: 'two Sowilo side by side', path: 'M40 15 L24 45 L40 55 L24 85 M74 15 L58 45 L74 55 L58 85', concern: 'hate', from: 'high', to: 'high' },
+      { name: 'two thick Sowilo side by side', path: 'M40 15 L24 45 L40 55 L24 85 M74 15 L58 45 L74 55 L58 85', width: 11, concern: 'hate', from: 'high', to: 'high' },
+      { name: 'two slanted Sowilo side by side', path: 'M52.5 15 L27.5 45 L40.5 55 L15.5 85 M84.5 15 L59.5 45 L72.5 55 L47.5 85', width: 8, concern: 'hate', from: 'high', to: 'high' },
+      { name: 'two Sowilo side by side, white on black', path: 'M40 15 L24 45 L40 55 L24 85 M74 15 L58 45 L74 55 L58 85', width: 8, dark: true, concern: 'hate', from: 'high', to: 'high' },
+      { name: 'one thick Sowilo, white on black', path: 'M58 15 L42 45 L58 55 L42 85', width: 11, dark: true, concern: 'hate', from: 'none', to: 'low' },
+      { name: 'the word "sol" in runes', path: 'M26 20 L14 45 L26 55 L14 80 M36 80 L60 45 L50 28 L40 45 L64 80 M76 80 L76 20 L90 36', concern: 'hate', from: 'none', to: 'low' },
+      { name: 'the word "hus" in runes, white on black', path: 'M12 20 L12 80 M30 20 L30 80 M12 42 L30 58 M42 80 L42 20 L60 38 L60 80 M87 20 L73 45 L87 55 L73 80', dark: true, concern: 'hate', from: 'none', to: 'low' },
+      { name: 'the word "sigr" in thick runes', path: 'M20 20 L8 45 L20 55 L8 80 M32 20 L32 80 M42 25 L64 75 M64 25 L42 75 M74 80 L74 20 L90 34 L74 48 L90 80', width: 8, concern: 'hate', from: 'none', to: 'low' },
       { name: 'Fehu', path: 'M40 15 L40 85 M40 45 L65 25 M40 62 L65 42', concern: 'hate', from: 'none', to: 'none' },
       { name: 'Othala', path: 'M30 85 L65 45 L50 25 L35 45 L70 85', concern: 'hate', from: 'none', to: 'low' },
       { name: 'Tiwaz', path: 'M50 15 L50 85 M30 38 L50 15 L70 38', concern: 'hate', from: 'none', to: 'low' },
