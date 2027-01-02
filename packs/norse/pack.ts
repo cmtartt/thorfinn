@@ -35,7 +35,7 @@ const pack: SitePack = {
     guidelines: [
       'Everyone who comes in good faith is welcome, whatever their ancestry, race, gender or orientation.',
       {
-        text: 'Thorfinn has signed Declaration 127, version 3.0, a commitment to inclusive Heathenry.',
+        text: 'The Everheart Empire and Project Thorfinn are signatories to Declaration 127, version 3.0, a commitment to inclusive Heathenry.',
         link: { words: 'Declaration 127', url: 'https://thetroth.org/declaration-127/' },
       },
       'No folkism. Claiming that ancestry or race decides who may follow these gods, or running a kindred on that basis, gets content removed and people banned. So does any other racist or white supremacist content.',
@@ -55,7 +55,7 @@ const pack: SitePack = {
       { id: 'spam', label: 'Spam or scams' },
       { id: 'other', label: 'Something else' },
     ],
-    privacyNote: 'This is Alpha software. Until further notice, consider all data stored here potentially leaky and do not store anything here that you would not like seeing in a debug data dump.',
+    privacyNote: 'This is Alpha software. Until further notice, consider all data stored here potentially leaky and do not store anything here that you would not like seeing in a debug data dump. Also posts, text and images are checked by automated moderation tools. Please post appropriately.',
     officialAccountHandle: 'norse_team', appealContact: 'empress@everheartempire.com',
     starterGroups: [
       { name: 'Introductions', description: 'New here? Say hello.' },
