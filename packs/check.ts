@@ -21,7 +21,15 @@ const concern = z.strictObject({
   hideAt: z.enum(['low', 'medium', 'high']),  // from this level, it is hidden until they have
 }).refine((c) => rank(c.queueAt) <= rank(c.hideAt), 'hideAt is below queueAt: a hidden picture always goes to a moderator');
 /** A few plain strokes (an SVG path in a 100 by 100 square), to test how well it tells shapes apart. */
-const drawing = z.strictObject({ name: line, path: z.string().regex(/^[MLZ\d .]+$/), concern: z.string(), from: z.enum(LEVELS), to: z.enum(LEVELS) });
+const drawing = z.strictObject({
+  name: line, path: z.string().regex(/^[MLZ\d .]+$/), concern: z.string(), from: z.enum(LEVELS), to: z.enum(LEVELS),
+  width: z.number().min(1).max(20).default(5), // how thick the strokes are
+  dark: z.boolean().default(false),            // white on black instead of black on white
+});
+export const drawingSvg = ({ path, width, dark }: z.infer<typeof drawing>) => {
+  const [paper, ink] = dark ? ['black', 'white'] : ['white', 'black'];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100"><rect width="100" height="100" fill="${paper}"/><path d="${path}" fill="none" stroke="${ink}" stroke-width="${width}"/></svg>`;
+};
 const schema = z.strictObject({
   reviewed: z.boolean(),        // someone who knows the community has read and approved all of this
   about: z.string().trim().min(1).max(1000),
@@ -39,7 +47,9 @@ const schema = z.strictObject({
 });
 export type PictureRules = CheckRules['pictures'];
 export type CheckRules = z.infer<typeof schema>;
-const all: Record<string, CheckRules> = { norse, placeholder };
+/** What a pack writes: the same, but it can leave out anything with a default. */
+export type CheckRulesInput = z.input<typeof schema>;
+const all: Record<string, CheckRulesInput> = { norse, placeholder };
 
 export function loadCheck(name = process.env.SITE_PACK): CheckRules {
   const pack = loadPack(name);
