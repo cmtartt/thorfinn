@@ -63,7 +63,7 @@ A small AI model reads new posts and comments that every member can see, and ask
 1. Read `packs/norse/check.ts`, change the wording and examples to fit, and set `reviewed: true`.
 2. Say in the privacy note that an automated check reads public posts and looks at public pictures. Members are asked to confirm the new note.
 3. Set `AI_CHECK=on` in `deploy/site.conf`, then run `bash deploy/create.sh` and `bash deploy/ship.sh`.
-4. Run `bash deploy/admin.sh check-samples`. It tries the made-up posts and drawings at the bottom of `check.ts` on the real model, and lists what it got wrong. Do this again whenever you change the rules.
+4. Run `bash deploy/admin.sh check-samples`. It tries the made-up posts and drawings at the bottom of `check.ts` on the real model, and lists what it got wrong. When Amazon says it's getting requests too fast, it waits and tries again, so it can take several minutes. Do this again whenever you change the rules.
 
 **Pictures** get a level for each concern in `check.ts`: low is only noted, medium goes to the reports, high is hidden until a moderator decides. Change `queueAt` and `hideAt` there to be stricter or more relaxed about one of them. A new picture is up for a few seconds before it has been checked, and stays up if the check is down. When you first turn the check on, it works through the pictures already there. The drawings only test symbols and numbers; try nudity with paintings from a museum's website on a private test site.
 

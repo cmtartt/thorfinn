@@ -2,6 +2,7 @@
 import { loadPack } from '../../packs/index.ts';
 import sharp from 'sharp';
 import { loadCheck, rank } from '../../packs/check.ts';
+import { awsCall, patient } from '../src/aws.ts';
 import { database, productionChecker, productionDeps } from '../src/config.ts';
 import { migrate } from '../src/db.ts';
 import { createInvite } from '../src/modules/invites.ts';
@@ -46,7 +47,7 @@ try {
   } else if (command === 'check-samples') {
     // Asks the real model about made-up posts it has never been shown. Nothing here comes from a member.
     const pack = loadPack();
-    const checker = productionChecker(pack);
+    const checker = productionChecker(pack, patient(awsCall));
     const problem = await checker.notPrivate();
     if (problem) throw new Error(problem);
     const { samples, pictures } = loadCheck();
