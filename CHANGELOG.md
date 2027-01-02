@@ -4,6 +4,10 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-30 (2027-01-02)
+- `deploy/admin.sh check-samples` no longer stops when Amazon says it's getting requests too fast. It pauses and tries again, longer each time, and gives up after about two minutes on one sample or ten minutes in all. The live check is unchanged
+- To update: on AWS, `ship.sh` does it for you. Nothing to do on your computer
+
 ## rc-29 (2027-01-01)
 - New guideline on the Norse site, second in the list: Thorfinn has signed Declaration 127, version 3.0. It links to the Troth's page
 - Any pack can link some of a guideline's words. Write the guideline as `{ text, link: { words, url } }`, with an address that starts with `https://`. Plain text still works

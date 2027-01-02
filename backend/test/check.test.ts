@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadCheck } from '../../packs/check.ts';
 import { privacyVersion } from '../../packs/privacy.ts';
-import type { AwsRequest } from '../src/aws.ts';
+import { patient, type AwsRequest } from '../src/aws.ts';
 import { bedrock, REGIONS } from '../src/bedrock.ts';
 import { CannotAnswer, runChecks, startChecks, type Checker, type Outcome } from '../src/check.ts';
 import { purge } from '../src/purge.ts';
@@ -136,6 +136,23 @@ test('Bedrock is asked only inside the US, and trusted only when all three regio
   await assert.rejects(checker.judge('a'), CannotAnswer);
   status = 403;
   await assert.rejects(checker.judge('a'), (e) => !(e instanceof CannotAnswer));
+});
+
+test('the sample test waits when AWS is busy, and gives up before the server would stop it', async () => {
+  const request: AwsRequest = { service: 'bedrock', region: 'us-west-2', host: 'a.test', method: 'GET', path: '/' };
+  const pauses: number[] = [];
+  let replies: number[] = []; let asked = 0;
+  const call = patient(async () => { asked++; return { status: replies.shift() ?? 429, text: '' }; }, async (seconds) => { pauses.push(seconds); });
+  replies = [429, 503, 200];
+  assert.equal((await call(request)).status, 200);
+  assert.deepEqual([asked, pauses], [3, [5, 10]]);
+  for (const status of [400, 403, 500]) { replies = [status]; asked = 0; assert.equal((await call(request)).status, status); assert.equal(asked, 1, 'only busy is worth waiting for'); }
+  asked = 0; pauses.length = 0;
+  assert.equal((await call(request)).status, 429);
+  assert.deepEqual([asked, pauses], [6, [5, 10, 20, 40, 60]]);
+  for (let i = 0; i < 20; i++) assert.equal((await call(request)).status, 429);
+  const total = 15 + pauses.reduce((a, b) => a + b, 0);
+  assert.ok(total > 500 && total <= 600, `waited ${total} seconds in all`);
 });
 
 test('a changed privacy note must be confirmed before anything else, except leaving', async () => {

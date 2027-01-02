@@ -28,3 +28,21 @@ export const awsCall: AwsCall = async ({ service, region, host, method, path, bo
   const res = await fetch(`https://${host}${path}`, { method, headers, ...(body === undefined ? {} : { body }), redirect: 'error', signal: AbortSignal.timeout(30_000) });
   return { status: res.status, text: await res.text() };
 };
+
+/**
+ * For commands a person runs and waits for: when AWS says it's busy, pauses and asks again, longer each time.
+ * It gives up, and hands back that last answer, after about two minutes on one request or ten in all. The server
+ * stops a command after fifteen. The live site doesn't use this: what it can't check waits in line instead.
+ */
+export function patient(call: AwsCall, sleep = (seconds: number) => new Promise<unknown>((done) => setTimeout(done, seconds * 1000))): AwsCall {
+  let left = 600;
+  return async (request) => {
+    for (const pause of [5, 10, 20, 40, 60]) {
+      const reply = await call(request);
+      if ((reply.status !== 429 && reply.status !== 503) || pause > left) return reply;
+      left -= pause;
+      await sleep(pause);
+    }
+    return call(request);
+  };
+}

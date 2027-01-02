@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { loadPack } from '../../packs/index.ts';
 import { loadCheck } from '../../packs/check.ts';
-import { awsCall } from './aws.ts';
+import { awsCall, type AwsCall } from './aws.ts';
 import { bedrock, REGIONS } from './bedrock.ts';
 import { runChecks, startChecks } from './check.ts';
 import { bothChecks, runPictureChecks } from './picture-check.ts';
@@ -45,10 +45,10 @@ export function productionDeps(): Deps {
   };
 }
 
-export function productionChecker(pack: Deps['pack']) {
+export function productionChecker(pack: Deps['pack'], call?: AwsCall) {
   const region = env('AWS_REGION');
   if (!REGIONS.includes(region)) throw new Error(`The automatic check needs AWS_REGION to be one of ${REGIONS.join(', ')}`);
-  return bedrock(pack, loadCheck(), region);
+  return bedrock(pack, loadCheck(), region, call);
 }
 
 /** Starts the automatic check, if this site has it on. Returns a way to stop it. */
