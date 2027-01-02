@@ -56,9 +56,13 @@ function Actions({ type, id, mine, onGone, group }: { type: 'post' | 'comment'; 
 const outside = (url: string) => (Platform.OS === 'web'
   ? { href: url, hrefAttrs: { target: 'blank', rel: 'noopener noreferrer nofollow' } } : { onPress: () => void Linking.openURL(url) }) as object;
 
+export const OutsideWords = ({ url, children }: { url: string; children: string }) => (
+  <Txt tone="link" role="link" style={{ textDecorationLine: 'underline' }} {...outside(url)}>{children}</Txt>
+);
+
 /** What someone wrote, with web addresses made into links. They read as typed, so none can pretend to go elsewhere. */
 export const Linked = ({ text }: { text: string }) => findLinks(text).map((piece, i) => piece.url
-  ? <Txt key={i} tone="link" role="link" style={{ textDecorationLine: 'underline' }} {...outside(piece.url)}>{shortAddress(piece.text)}</Txt> : piece.text);
+  ? <OutsideWords key={i} url={piece.url}>{shortAddress(piece.text)}</OutsideWords> : piece.text);
 
 function OutsideLink({ url }: { url: string }) {
   const c = useColors();

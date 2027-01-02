@@ -34,6 +34,10 @@ const pack: SitePack = {
     welcome: 'Welcome. This is an early test of a home for Norse pagans online.',
     guidelines: [
       'Everyone who comes in good faith is welcome, whatever their ancestry, race, gender or orientation.',
+      {
+        text: 'Thorfinn has signed Declaration 127, version 3.0, a commitment to inclusive Heathenry.',
+        link: { words: 'Declaration 127', url: 'https://thetroth.org/declaration-127/' },
+      },
       'No folkism. Claiming that ancestry or race decides who may follow these gods, or running a kindred on that basis, gets content removed and people banned. So does any other racist or white supremacist content.',
       'Never reveal another member\u2019s identity or faith outside this site.',
       'Disagree about lore and practice without attacking the person.',

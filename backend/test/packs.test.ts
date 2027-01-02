@@ -36,6 +36,20 @@ test('a pack cannot weaken safety, miss a word or use unreadable colors', () => 
   assert.equal(change((p) => { p.look.accents[0].dark = '#222222'; }), false);
 });
 
+test('a guideline can link some of its words, and only to a secure address', () => {
+  const allowed = (guideline: unknown) => {
+    const p: any = structuredClone(loadPack('placeholder'));
+    p.content.guidelines.push(guideline);
+    return sitePackSchema.safeParse(p).success;
+  };
+  const text = 'We follow the Example Charter.';
+  const url = 'https://example.com/charter';
+  assert.equal(allowed(text), true);
+  assert.equal(allowed({ text, link: { words: 'Example Charter', url } }), true);
+  assert.equal(allowed({ text, link: { words: 'example charter', url } }), false, 'the words must match the text');
+  for (const bad of ['http://example.com', 'javascript:alert(1)', 'example.com']) assert.equal(allowed({ text, link: { words: 'Example Charter', url: bad } }), false, bad);
+});
+
 test('the core code contains no community\u2019s terms and no fixed colors', async () => {
   const terms = /\b(norse|thorfinn|pagan|heathen|kindreds?|asatru|ásatrú|odin|thor|freyja|rune|runic|bl[oó]t|sumbel|goth?i|coven|viking|edda)\b/i;
   const color = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|\brgba?\(/i;

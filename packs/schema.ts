@@ -6,6 +6,13 @@ import { defaultMessages, type MessageKey } from './messages.ts';
 const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'use a six-digit hex color');
 const word = z.string().trim().min(1).max(60);
 
+// Plain text, or text with some of its words made into a link.
+const guideline = z.string().min(1).max(500);
+const linkedGuideline = z.strictObject({
+  text: guideline,
+  link: z.strictObject({ words: word, url: z.url({ protocol: /^https$/, error: 'use a full address that starts with https://' }) }),
+}).refine((g) => g.text.includes(g.link.words), { path: ['link', 'words'], error: 'these words must appear in the text, exactly as written' });
+
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -112,7 +119,7 @@ export const sitePackSchema = z.strictObject({
   messages: z.partialRecord(z.enum(Object.keys(defaultMessages) as [MessageKey, ...MessageKey[]]), z.string().min(1).max(500)),
   content: z.strictObject({
     welcome: z.string().min(1).max(2000),
-    guidelines: z.array(z.string().min(1).max(500)).min(1),
+    guidelines: z.array(z.union([guideline, linkedGuideline])).min(1),
     reportReasons: z.array(z.strictObject({ id: z.string().regex(/^[a-z_]{2,40}$/), label: word })).min(1),
     privacyNote: z.string().min(1).max(10_000),
     officialAccountHandle: z.string().regex(/^[A-Za-z0-9_]{3,30}$/),

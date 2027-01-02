@@ -4,6 +4,11 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-29 (2027-01-01)
+- New guideline on the Norse site, second in the list: Thorfinn has signed Declaration 127, version 3.0. It links to the Troth's page
+- Any pack can link some of a guideline's words. Write the guideline as `{ text, link: { words, url } }`, with an address that starts with `https://`. Plain text still works
+- To update: on your computer, restart both terminals; on AWS, `ship.sh` does it for you
+
 ## rc-28 (2027-01-01)
 - Private messages between two friends. The Messages page lists your conversations, newest first, and new messages appear without reloading. It's in the menu, or at the top of Home on a phone, with the number of conversations that have something new. Start one there or from a friend's profile
 - Only accepted friends can write to each other. Unfriending stops new messages both ways and keeps the old ones readable. A block hides the conversation from both people, and it comes back if the block is lifted
