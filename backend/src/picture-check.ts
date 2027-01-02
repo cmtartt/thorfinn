@@ -9,8 +9,9 @@ import type { Storage } from './storage.ts';
 
 /** `saw` is one sentence for the moderators. */
 export interface Found { id: string; level: Level; saw: string }
-/** `child`: it may be child sexual abuse material. That goes outside the levels, and `found` is empty. */
-export interface Look { child: boolean; why: string; found: Found[] }
+/** `child`: it may be child sexual abuse material. That goes outside the levels, and `found` is empty.
+ * `marks`: what it said was there before judging, if the rules ask for that. It is only for tests, and never stored. */
+export interface Look { child: boolean; why: string; found: Found[]; marks?: string }
 export interface PictureChecker extends Pick<Checker, 'notPrivate'> {
   /** Throws CannotAnswer when the trouble may be this picture, and anything else for an outage. */
   look(picture: Buffer): Promise<Look>;

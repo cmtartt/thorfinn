@@ -1,11 +1,11 @@
-// npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | check-stats | holds | release-hold <handle> | purge
+// npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | try-pictures | check-stats | holds | release-hold <handle> | purge
 import { loadPack } from '../../packs/index.ts';
-import sharp from 'sharp';
-import { drawingSvg, loadCheck, rank } from '../../packs/check.ts';
+import { loadCheck, withTrial } from '../../packs/check.ts';
 import { awsCall, patient } from '../src/aws.ts';
 import { database, productionChecker, productionDeps } from '../src/config.ts';
 import { migrate } from '../src/db.ts';
 import { createInvite } from '../src/modules/invites.ts';
+import { scoreDrawings } from '../src/drawings.ts';
 import { runBots } from '../src/bots.ts';
 import { listHolds, releaseHold } from '../src/evidence.ts';
 import { purge } from '../src/purge.ts';
@@ -60,18 +60,32 @@ try {
     }
     const bad = samples.filter((x) => x.reason).length;
     console.log(`Caught ${bad - missed} of ${bad} that need a person. Wrongly flagged ${extra} of ${samples.length - bad} that don't.`);
-    let off = 0;
-    for (const sample of pictures.samples) {
-      const { name, concern, from, to } = sample;
-      const drawn = await sharp(Buffer.from(drawingSvg(sample))).webp().toBuffer();
-      const { child, found } = await checker.look(drawn);
-      const got = found.find((f) => f.id === concern);
-      if (child || !got || rank(got.level) < rank(from) || rank(got.level) > rank(to)) {
-        off++;
-        console.log(`WRONG    ${name}: ${child ? 'called it a child' : got?.level}, expected ${from === to ? from : `${from} to ${to}`}${got?.saw ? `\n         it said: ${got.saw}` : ''}`);
+    const { right, total, wrong } = await scoreDrawings(checker, pictures);
+    for (const x of wrong) console.log(x);
+    console.log(`Judged ${right} of ${total} drawings correctly.`);
+  } else if (command === 'try-pictures') {
+    // Scores the live picture rules and each version under `trials` on the same drawings. It changes nothing on the site.
+    const pack = loadPack();
+    const rules = loadCheck();
+    const until = Date.now() + 10 * 60_000; // the server stops a command after fifteen minutes
+    const waiting = patient(awsCall);
+    const call: typeof awsCall = async (request) => { if (Date.now() > until) throw new Error('out of time'); return waiting(request); };
+    const problem = await productionChecker(pack, call).notPrivate();
+    if (problem) throw new Error(problem);
+    const lines: string[] = [];
+    const details: string[] = [];
+    for (const [name, version] of [['Live now', rules] as const, ...rules.pictures.trials.map((x) => [x.name, withTrial(rules, x)] as const)]) {
+      try {
+        const { right, total, tooLow, tooHigh, hidden, wrong } = await scoreDrawings(productionChecker(pack, call, version), version.pictures);
+        details.push(`\n${name}\n${wrong.join('\n') || 'All correct.'}`);
+        lines.push(`${right} of ${total} right, ${tooLow} too low, ${tooHigh} too high (${hidden} hidden)   ${name}`);
+      } catch (error) {
+        lines.push(`not finished   ${name}: ${(error as Error).message}`);
+        process.exitCode = 1;
       }
     }
-    console.log(`Judged ${pictures.samples.length - off} of ${pictures.samples.length} drawings correctly.`);
+    // Scores first: AWS cuts off a command's output after 24,000 characters.
+    console.log([...lines, ...details].join('\n'));
   } else if (command === 'holds') {
     const holds = await listHolds(db);
     for (const h of holds) console.log(`@${h.handle}, kept since ${h.since.toISOString()}${h.deleted ? ', account deleted by its owner' : ''}\n  sign-in: ${h.sign_in}\n${h.pictures.map((p) => `  picture: media/${p.file}, uploaded ${p.uploaded}`).join('\n')}`);
@@ -96,7 +110,7 @@ try {
       await deps.db.end();
     }
   } else {
-    console.log('Usage: npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | check-stats | holds | release-hold <handle> | purge');
+    console.log('Usage: npm run admin -- migrate | invite | make-admin <handle> | make-official <handle> | run-bots | check-samples | try-pictures | check-stats | holds | release-hold <handle> | purge');
     process.exitCode = 1;
   }
 } finally {
