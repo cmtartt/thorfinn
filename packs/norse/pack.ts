@@ -35,7 +35,7 @@ const pack: SitePack = {
     guidelines: [
       'Everyone who comes in good faith is welcome, whatever their ancestry, race, gender or orientation.',
       {
-        text: 'The Everheart Empire and Project Thorfinn are signatories to Declaration 127, version 3.0, a commitment to inclusive Heathenry.',
+        text: 'The Everheart Empire is a signatory to Declaration 127, version 3.0, a commitment to inclusive Heathenry.',
         link: { words: 'Declaration 127', url: 'https://thetroth.org/declaration-127/' },
       },
       'No folkism. Claiming that ancestry or race decides who may follow these gods, or running a kindred on that basis, gets content removed and people banned. So does any other racist or white supremacist content.',
