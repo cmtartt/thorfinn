@@ -4,6 +4,12 @@ Newest first. Each revision matches a `community-platform-rc-N.zip`. Revisions 1
 
 **Update notes:** "Reinstall" means run `npm install` in the project folder and in `app`. "Migrate" means also run `npm run admin -- migrate`.
 
+## rc-32 (2027-01-02)
+- `deploy/admin.sh try-pictures` scores the live picture rules and every version listed under `trials` in `check.ts` on the same drawings, in one run. It changes nothing on the site
+- The automatic check can be told to describe a picture before judging it, in the same request or in a separate one that doesn't say what's looked for (`describe` in `check.ts`)
+- The Norse site has four versions to try, because rc-31 made the model see SS bolts in ordinary runes. The live rules are unchanged until one of them proves better. Three more drawings to test with
+- To update: on AWS, run `ship.sh`, then `deploy/admin.sh try-pictures`. Nothing to do on your computer
+
 ## rc-31 (2027-01-02)
 - Automatic check, Norse site: two Sowilo side by side (the SS bolts) are always high, however they're drawn. The real model had seen nothing wrong with a plain pair. One Sowilo in a rune word is still ordinary
 - Automatic check, Norse site: members of color talking about their experiences or looking for a welcoming kindred, and warnings about folkish groups, are never a reason to flag

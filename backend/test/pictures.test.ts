@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { loadCheck, type Level } from '../../packs/check.ts';
+import { loadCheck, rank, withTrial, type Level } from '../../packs/check.ts';
 import type { AwsRequest } from '../src/aws.ts';
 import { bedrock } from '../src/bedrock.ts';
+import { scoreDrawings } from '../src/drawings.ts';
 import { CannotAnswer } from '../src/check.ts';
 import { listHolds, releaseHold } from '../src/evidence.ts';
 import { decide, runPictureChecks, type Look, type PictureChecker } from '../src/picture-check.ts';
@@ -301,4 +302,36 @@ test('Bedrock is sent the picture alone, and its answer is read strictly', async
   await assert.rejects(checker.look(picture), (e) => e instanceof CannotAnswer && e.refused);
   status = 503;
   await assert.rejects(checker.look(picture), (e) => !(e instanceof CannotAnswer));
+});
+
+test('it can describe a picture first, with or without knowing what is looked for, and versions are scored', async () => {
+  const live = loadCheck();
+  const bodies: any[] = [];
+  let level: Level = 'none';
+  const answer = (marks: string) => ({ marks, child: false, child_why: '', ...Object.fromEntries(rules.concerns.map((c) => [c.id, { level, saw: '' }])) });
+  const make = (r: typeof live) => bedrock(t.pack, r, 'us-west-2', async (q) => {
+    bodies.push(JSON.parse(q.body!));
+    return { status: 200, text: JSON.stringify({ stopReason: 'tool_use', output: { message: { content: [{ toolUse: { input: answer('two "zigzags"') } }] } } }) };
+  });
+  const change = { name: 'x', allow: ['only this'], levels: { [first.id]: { high: ['new high'] } } };
+  const together = withTrial(live, { ...change, describe: { ask: 'Count the marks.', separately: false } });
+  assert.deepEqual([together.pictures.allow, together.pictures.concerns[0]!.high, together.pictures.concerns[0]!.low, together.pictures.concerns[1]], [['only this'], ['new high'], first.low, second]);
+  assert.deepEqual(loadCheck(), live, 'the live rules are untouched');
+  assert.equal((await make(together).look(Buffer.from('p'))).marks, 'two "zigzags"');
+  assert.equal(bodies.length, 1);
+  assert.equal(Object.keys(bodies[0].toolConfig.tools[0].toolSpec.inputSchema.json.properties)[0], 'marks', 'before any judgement');
+  bodies.length = 0;
+  await make(withTrial(live, { ...change, describe: { ask: 'Count the marks.', separately: true } })).look(Buffer.from('p'));
+  assert.equal(bodies.length, 2);
+  for (const c of rules.concerns) assert.ok(!JSON.stringify(bodies[0]).includes(c.label), 'not told what is looked for');
+  assert.ok(bodies[1].messages[0].content[1].text.includes('"two \\"zigzags\\""'), 'quoted');
+  bodies.length = 0;
+  assert.equal('marks' in await make(live).look(Buffer.from('p')), false);
+
+  const drawing = { name: 'd', path: 'M1 1 L9 9', concern: first.id, width: 5, dark: false };
+  const samples = [{ ...drawing, from: 'none' as Level, to: 'low' as Level }, { ...drawing, from: 'high' as Level, to: 'high' as Level }];
+  const score = async () => { const { wrong, ...rest } = await scoreDrawings(make(live), { ...rules, samples }); return [rest, wrong.length]; };
+  assert.deepEqual(await score(), [{ right: 1, tooLow: 1, tooHigh: 0, hidden: 0, total: 2 }, 1]);
+  level = 'high';
+  assert.deepEqual(await score(), [{ right: 1, tooLow: 0, tooHigh: 1, hidden: rank(first.hideAt) <= rank('high') ? 1 : 0, total: 2 }, 1]);
 });

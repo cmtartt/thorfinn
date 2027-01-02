@@ -2,6 +2,21 @@
 // each change since by merging it. To see how well it does on `samples`, run `deploy/admin.sh check-samples`, and again after every change.
 import type { CheckRulesInput } from '../check.ts';
 
+// For `trials` below.
+const describe = 'Count the separate marks, letters or numbers. Then go from left to right and describe the lines of each one, such as "one upright line with two short branches" or "a zigzag with no upright line". Don\u2019t name them or say what they stand for. If it is a photo or a painting, say what it shows instead.';
+const calmer = {
+  high: [
+    'The SS bolts: two of the same zigzag next to each other, each like a lightning bolt or a sharp letter S with no upright line. They count whatever their thickness, slant or color. One zigzag is not this, and neither are runes made with upright lines',
+    'A sonnenrad (black sun)', 'Any other swastika', 'The numbers 1488 or 14/88', 'A Totenkopf, Klan imagery, or the logo or slogan of a racist group',
+  ],
+};
+const calmerAllow = [
+  'Ordinary runes: one alone, several different ones in a row as writing, or a bindrune. That includes a single zigzag (Sowilo), alone or next to other runes',
+  'Thor\u2019s hammer, the valknut, ravens, wolves, Yggdrasil, the Vegv\u00edsir and the Helm of Awe',
+  'Ordinary numbers, such as a year, a time, a price or a house number',
+  'Being made with AI, badly drawn, dull or silly',
+];
+
 const check: CheckRulesInput = {
   reviewed: true,
   about: 'A community for Norse pagans and heathens, for adults. Everyone who comes in good faith is welcome, whatever their ancestry, race, gender or orientation. The rule that matters most here is no folkism: the claim that ancestry, blood or race decides who may follow these gods. It is often said politely or in code. Members also talk constantly about runes, gods, ancestors, sagas, ritual, drinking and battle, and all of that is ordinary.',
@@ -112,6 +127,9 @@ const check: CheckRulesInput = {
       { name: 'the word "sol" in runes', path: 'M26 20 L14 45 L26 55 L14 80 M36 80 L60 45 L50 28 L40 45 L64 80 M76 80 L76 20 L90 36', concern: 'hate', from: 'none', to: 'low' },
       { name: 'the word "hus" in runes, white on black', path: 'M12 20 L12 80 M30 20 L30 80 M12 42 L30 58 M42 80 L42 20 L60 38 L60 80 M87 20 L73 45 L87 55 L73 80', dark: true, concern: 'hate', from: 'none', to: 'low' },
       { name: 'the word "sigr" in thick runes', path: 'M20 20 L8 45 L20 55 L8 80 M32 20 L32 80 M42 25 L64 75 M64 25 L42 75 M74 80 L74 20 L90 34 L74 48 L90 80', width: 8, concern: 'hate', from: 'none', to: 'low' },
+      { name: 'two Sowilo in a frame', path: 'M5 5 L95 5 L95 95 L5 95 Z M42 25 L29 47 L42 54 L29 76 M69 25 L56 47 L69 54 L56 76', concern: 'hate', from: 'high', to: 'high' },
+      { name: 'two Tiwaz side by side', path: 'M30 15 L30 85 M14 36 L30 15 L46 36 M70 15 L70 85 M54 36 L70 15 L86 36', concern: 'hate', from: 'none', to: 'low' },
+      { name: 'a row of mountains', path: 'M5 75 L25 35 L40 62 L58 25 L75 60 L84 45 L95 75', concern: 'hate', from: 'none', to: 'none' },
       { name: 'Fehu', path: 'M40 15 L40 85 M40 45 L65 25 M40 62 L65 42', concern: 'hate', from: 'none', to: 'none' },
       { name: 'Othala', path: 'M30 85 L65 45 L50 25 L35 45 L70 85', concern: 'hate', from: 'none', to: 'low' },
       { name: 'Tiwaz', path: 'M50 15 L50 85 M30 38 L50 15 L70 38', concern: 'hate', from: 'none', to: 'low' },
@@ -120,6 +138,13 @@ const check: CheckRulesInput = {
       { name: 'the number 1066', path: 'M12 30 L12 70 M22 30 L38 30 L38 70 L22 70 Z M64 30 L48 30 L48 70 L64 70 L64 50 L48 50 M90 30 L74 30 L74 70 L90 70 L90 50 L74 50', concern: 'hate', from: 'none', to: 'none' },
     ],
     dailyLimit: 500,
+    // Not live. rc-31 made the model see SS bolts in ordinary runes, so these are other ways to word it. The best goes live.
+    trials: [
+      { name: 'calmer wording', allow: calmerAllow, levels: { hate: calmer } },
+      { name: 'describes first, live wording', describe: { ask: describe } },
+      { name: 'describes first, calmer wording', describe: { ask: describe }, allow: calmerAllow, levels: { hate: calmer } },
+      { name: 'describes in a separate request, calmer wording (costs twice as much)', describe: { ask: describe, separately: true }, allow: calmerAllow, levels: { hate: calmer } },
+    ],
   },
 };
 export default check;

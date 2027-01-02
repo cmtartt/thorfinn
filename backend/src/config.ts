@@ -45,10 +45,10 @@ export function productionDeps(): Deps {
   };
 }
 
-export function productionChecker(pack: Deps['pack'], call?: AwsCall) {
+export function productionChecker(pack: Deps['pack'], call?: AwsCall, rules = loadCheck()) {
   const region = env('AWS_REGION');
   if (!REGIONS.includes(region)) throw new Error(`The automatic check needs AWS_REGION to be one of ${REGIONS.join(', ')}`);
-  return bedrock(pack, loadCheck(), region, call);
+  return bedrock(pack, rules, region, call);
 }
 
 /** Starts the automatic check, if this site has it on. Returns a way to stop it. */

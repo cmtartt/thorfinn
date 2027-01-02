@@ -30,6 +30,13 @@ export const drawingSvg = ({ path, width, dark }: z.infer<typeof drawing>) => {
   const [paper, ink] = dark ? ['black', 'white'] : ['white', 'black'];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100"><rect width="100" height="100" fill="${paper}"/><path d="${path}" fill="none" stroke="${ink}" stroke-width="${width}"/></svg>`;
 };
+/** Has the model say what it sees before it judges. `separately` asks that first, in a request that names no concerns, so it can't see what it expects. That doubles the cost. */
+const describe = z.strictObject({ ask: line, separately: z.boolean().default(false) });
+/** Another version of the picture rules to try. It is never used on members' pictures, and whatever it leaves out stays as it is. */
+const trial = z.strictObject({
+  name: line, describe: describe.optional(), allow: z.array(line).min(1).max(30).optional(),
+  levels: z.record(z.string(), z.strictObject({ low: lines.optional(), medium: lines.optional(), high: lines.optional() })).default({}), // by concern
+});
 const schema = z.strictObject({
   reviewed: z.boolean(),        // someone who knows the community has read and approved all of this
   about: z.string().trim().min(1).max(1000),
@@ -41,7 +48,9 @@ const schema = z.strictObject({
   pictures: z.strictObject({
     concerns: z.array(concern).min(1).max(10).refine((list) => new Set(list.map((c) => c.id)).size === list.length, 'each id can be used once'),
     allow: z.array(line).min(1).max(30),
+    describe: describe.optional(),
     samples: z.array(drawing).max(50),
+    trials: z.array(trial).max(8).default([]), // `deploy/admin.sh try-pictures` scores each one on the drawings
     dailyLimit: z.int().min(1).max(20_000),
   }),
 });
@@ -60,5 +69,15 @@ export function loadCheck(name = process.env.SITE_PACK): CheckRules {
   for (const { text } of rules.samples) if (shown.has(text)) throw new Error(`A sample is also an example, so it tests nothing: ${text}`);
   for (const { id, reason } of rules.pictures.concerns) if (!known.has(reason)) throw new Error(`Unknown report reason "${reason}" for pictures: ${id}`);
   for (const { name, concern } of rules.pictures.samples) if (!rules.pictures.concerns.some((c) => c.id === concern)) throw new Error(`Unknown concern "${concern}" for the drawing: ${name}`);
+  for (const { name, levels } of rules.pictures.trials) for (const id of Object.keys(levels)) if (!rules.pictures.concerns.some((c) => c.id === id)) throw new Error(`Unknown concern "${id}" in the version: ${name}`);
   return rules;
+}
+
+/** The rules with one trial's changes made. */
+export function withTrial(rules: CheckRules, { describe, allow, levels }: CheckRules['pictures']['trials'][number]): CheckRules {
+  const { pictures } = rules;
+  return { ...rules, pictures: {
+    ...pictures, describe: describe ?? pictures.describe, allow: allow ?? pictures.allow,
+    concerns: pictures.concerns.map((c) => ({ ...c, ...levels[c.id] })),
+  } };
 }
